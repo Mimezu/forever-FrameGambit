@@ -33,6 +33,7 @@ ns.CreateOptions = function(self)
         selected = "a",
         targetContent = { _targetRows = rows },
         reactionContent = frame(),
+        center = frame(),
         header = { GetLeft = function() return 100 end, GetTop = function() return 500 end },
         subtitle = { GetLeft = function() return 170 end, GetTop = function() return 466 end, SetAlpha = function(s, a) s.alpha = a end },
     })
@@ -81,16 +82,24 @@ editor.tabs(1); assert(panel.selected == "d", "the filtered-out row is skipped")
 editor.tabs(1); assert(panel.selected == "a")
 editor.tabs(-1); assert(panel.selected == "d")
 
--- After a step the focus starts on the first gambit row, once
+-- After a step the focus starts on the first gambit row, once; a fresh
+-- row's drag handle is skipped before the first is chosen
 local first = frame({ x = 1, y = 2 })
-panel.reactionContent.children = { first }
+local freshHandle = frame()
+local freshRow = frame({ enabled = frame(), handle = freshHandle })
+panel.reactionContent.children = { freshRow, first }
 assert(editor.first() == first and editor.first() == nil)
+assert(freshHandle.padSkip, "marked before the pick")
 
--- The legend sits where the subtitle is; the subtitle hides under it
-local place = editor.footer()
-assert(place[1] == panel.header and place[2] == "TOPLEFT" and place[3] == 70 and place[4] == -34)
-editor.onActive(true); assert(panel.subtitle.alpha == 0)
-editor.onActive(false); assert(panel.subtitle.alpha == 1)
+-- The Preview bar's L1 / R1 step the targets but leave no first for later
+local barOpts = attached[ns.PeekBar]
+barOpts.tabs(1)
+assert(editor.first() == nil, "no stale step after Preview")
+
+-- The legend sits in the band under the gambit list; the subtitle is left alone
+assert(editor.footer[1] == panel.center and editor.footer[2] == "BOTTOMLEFT" and editor.footer[4] < 44)
+assert(editor.onActive == nil, "the subtitle carries state: never hidden")
+assert(attached[ns.Picker].footer[1] == ns.Picker.dock and attached[ns.Picker].footer[4] > 0, "inside the dock")
 
 -- Gambit rows: R3 clicks On/Off while it shows; the drag handle is skipped
 local enabled, handle = frame(), frame()
@@ -114,7 +123,8 @@ ns.OpacityPicker = frame({ level = 600, blocker = blocker, children = { slider }
 ns.ProfilePicker = frame({ level = 590 })
 assert(editor.popup() == ns.OpacityPicker and blocker.padSkip)
 slider.padNudge(1); assert(near(value, 0.55))
-slider.enabled = false; slider.padNudge(1); assert(near(value, 0.55), "a disabled slider stays")
+slider.enabled = false; editor.popup(); assert(slider.padNudge == nil, "a disabled slider is out of the ring")
+slider.enabled = true; editor.popup(); assert(type(slider.padNudge) == "function")
 ns.OpacityPicker.shown = false
 assert(editor.popup() == ns.ProfilePicker)
 

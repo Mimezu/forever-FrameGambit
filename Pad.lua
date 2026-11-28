@@ -45,18 +45,20 @@ end
 ---------------------------------------------------------------------------
 local function Shown(f) return f and f:IsShown() and f:IsEnabled() end
 
--- A slider is one value row: left / right move it one stop (OnValueChanged
--- applies it, as a drag does)
+-- A slider is one value row while enabled: left / right move it one stop
+-- (OnValueChanged applies it, as a drag does). Disabled: out of the ring.
+local nudges = setmetatable({}, { __mode = "k" })
+local function Nudger(slider)
+    nudges[slider] = nudges[slider] or function(dir)
+        local min, max = slider:GetMinMaxValues()
+        slider:SetValue(Pad.Nudge(slider:GetValue(), min, max, slider:GetValueStep(), dir))
+    end
+    return nudges[slider]
+end
 local function MarkSliders(root)
     for _, child in ipairs({ root:GetChildren() }) do
         if child:IsObjectType("Slider") then
-            if not rawget(child, "padNudge") then
-                child.padNudge = function(dir)
-                    if not child:IsEnabled() then return end
-                    local min, max = child:GetMinMaxValues()
-                    child:SetValue(Pad.Nudge(child:GetValue(), min, max, child:GetValueStep(), dir))
-                end
-            end
+            child.padNudge = child:IsEnabled() and Nudger(child) or nil
         else
             MarkSliders(child)
         end
@@ -118,6 +120,7 @@ end
 local function FirstGambit()
     if not stepped then return nil end
     stepped = nil
+    MarkRows(ns.Options.reactionContent)
     local pts = {}
     for _, c in ipairs(MimezuPad.Collect(ns.Options.reactionContent, {})) do
         local x, y = MimezuPad.Center(c)
@@ -138,16 +141,6 @@ local function StepCategory(dir)
 end
 
 local function KeyCapture() return ns.CinematicKeyCapture and ns.CinematicKeyCapture:IsShown() end
-
--- The editor's legend sits where the header's subtitle is
-local function HeaderPlace()
-    local panel = ns.Options
-    local header, subtitle = panel.header, panel.subtitle
-    local x, y = 65, -34
-    local hl, ht, sl, st = header:GetLeft(), header:GetTop(), subtitle:GetLeft(), subtitle:GetTop()
-    if hl and ht and sl and st then x, y = sl - hl, st - ht end
-    return { header, "TOPLEFT", x, y }
-end
 
 ---------------------------------------------------------------------------
 -- The windows
@@ -175,14 +168,15 @@ local function AttachEditor()
         groups = function(dir, popup) if popup == ns.ReactionPalette then StepCategory(dir) end end,
         hasGroups = function(popup) return popup ~= nil and popup == ns.ReactionPalette end,
         busy = KeyCapture,
-        footer = HeaderPlace,
-        onActive = function(on) panel.subtitle:SetAlpha(on and 0 or 1) end,
+        -- (the empty band under the gambit list: no control there at any width)
+        footer = { panel.center, "BOTTOMLEFT", 16, 14 },
     })
     -- Preview: the bar is the window; A or B return to the editor, L1 / R1
     -- still step the targets
     local bar = ns.PeekBar
     MimezuPad.Attach(bar, {
-        tabs = StepTarget,
+        -- (no gambit rows to land on here: the editor's first stays its own)
+        tabs = function(dir) StepTarget(dir); stepped = nil end,
         controls = function() return { bar } end,
         close = function() ns:ExitEditorPeek() end,
     })
@@ -207,7 +201,8 @@ local function AttachPicker()
             return true
         end,
         words = { PAD3 = "Choose", PADTRIGGERS = "Frames" },
-        footer = { picker.dock, "BOTTOMLEFT", 12, -22 },
+        -- (inside the dock, between the help line and the buttons)
+        footer = { picker.dock, "BOTTOMLEFT", 12, 38 },
     })
 end
 

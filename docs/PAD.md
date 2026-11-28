@@ -20,7 +20,7 @@ Add a gambit / requirement palette, Percentage, Chat text, Form, Spec, Connectio
 Opacity, Size, Position, Duration, Timing, Settings and Appearance pickers.
 - **B** closes it (back to the editor, focus on the control that opened it).
 - Palette: **L2 / R2** step its categories (`ShowReactionCategory`), legend "Groups".
-- Sliders are value rows (`padNudge`, left / right about 1/20 of the range): Opacity 5 %,
+- Sliders are value rows while enabled (`padNudge`, left / right about 1/20 of the range): Opacity 5 %,
   Size 0.1, Duration 1.5 s, Timing's fade in / fade out 0.1 s and wait 0.75 s, and in the
   Cinematic header FOV 3 and Letterbox 0.01. Presets stay A stops.
 - Key captures (Cinematic Mode / Camera, Settings > Set): `busy()` while listening, as today.
@@ -40,5 +40,6 @@ Opacity, Size, Position, Duration, Timing, Settings and Appearance pickers.
 
 ## Built
 `Pad.lua` (last in the .toc) attaches each window when it is made: `CreateOptions` (editor
-and Preview bar), `CreatePicker`, `OpenHelp`. The editor's legend sits where the header's
-subtitle is (`footer` a function; `onActive` hides the subtitle). Tests: `tests/Pad.lua`.
+and Preview bar), `CreatePicker`, `OpenHelp`. Legends: the editor's in the empty band under the gambit
+list (never over a control; the header's subtitle stays), the picker's inside its dock
+above the buttons, Help's above its buttons. Tests: `tests/Pad.lua`.
