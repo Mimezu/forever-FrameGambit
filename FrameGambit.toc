@@ -10,6 +10,7 @@
 ## IconTexture: Interface\AddOns\FrameGambit\Assets\FrameGambitIcon
 ## Category: Mimezu's Suite
 
+MimezuPad.lua
 ForeverBugReporter.local.lua
 Core.lua
 ShowcaseProfile.lua
