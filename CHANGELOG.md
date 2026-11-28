@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.15 - 2026-11-28
+
+- Pad navigation in the editor, its popups, Pick on screen, Preview and Help: D-pad moves, A picks, B goes back, L1 / R1 step the targets (docs/PAD.md)
+
 ## 1.3.14 - 2026-11-26
 
 - Cinematic keeps GamepadCompanion's fishing float, and the cast bar stays dark while the float stands in for it (Fishing with Cast ring on)
