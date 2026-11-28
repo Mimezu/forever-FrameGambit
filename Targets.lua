@@ -72,6 +72,18 @@ ns.Targets = {
     { id = "timers", label = "Timers", source = "Blizzard", names = { "TimerTracker" }, protected = false },
     { id = "blizzard_damage_meter", label = "Blizzard Damage Meter", source = "Blizzard", names = { "DamageMeterSessionWindow1" }, protected = false,
         capability = "Whole window", capabilityTone = "teal", capabilityNote = "Whole window" },
+    -- GamepadCompanion's activity cards: kept in Cinematic until a rule says otherwise
+    -- (Core.lua GPC_ACTIVITY_FRAMES). Their place stays with the companion's Edit Mode.
+    { id = "gpc_fishing_float", label = "Fishing Float", source = "Gamepad Companion", names = { "GamepadCompanionLure" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
+    { id = "gpc_catch_card", label = "Catch Card", source = "Gamepad Companion", names = { "GamepadCompanionCatchCard" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
+    { id = "gpc_flight_timer", label = "Flight Timer", source = "Gamepad Companion", names = { "GamepadCompanionPassageFlight" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
+    { id = "gpc_meal_timer", label = "Meal & Fire Timer", source = "Gamepad Companion", names = { "GamepadCompanionPassageMeal" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
+    { id = "gpc_meal_card", label = "Meal Card", source = "Gamepad Companion", names = { "GamepadCompanionMealCard" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
 }
 
 ns.TargetByID = {}

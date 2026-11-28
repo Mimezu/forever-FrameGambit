@@ -1,5 +1,10 @@
 # Frame Gambit changelog
 
+## 1.3.16 - 2026-11-28
+
+- Cinematic keeps Gamepad Companion's activity cards: fishing float, catch card, flight timer, meal & fire timer, meal card
+- Each is a known frame (Gamepad Companion in the list): a rule in Normal or Cinematic takes over
+
 ## 1.3.15 - 2026-11-28
 
 - Pad navigation in the editor, its popups, Pick on screen, Preview and Help: D-pad moves, A picks, B goes back, L1 / R1 step the targets (docs/PAD.md)

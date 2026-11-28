@@ -1280,9 +1280,18 @@ local CINEMATIC_LOCKED_NAMES = {
     StaticPopup4 = true,
     GameMenuFrame = true,
     SettingsPanel = true,
-    -- GamepadCompanion's fishing float: it is the cast bar while you fish
-    GamepadCompanionLure = true,
 }
+
+-- GamepadCompanion's activity cards stay in Cinematic by default, with their own
+-- fades. Each is a target too (Targets.lua): a rule in either profile takes over.
+local GPC_ACTIVITY_FRAMES = {
+    GamepadCompanionLure = true,          -- the fishing float: the cast bar while you fish
+    GamepadCompanionCatchCard = true,     -- the fish caught
+    GamepadCompanionPassageFlight = true, -- time to the flight's end
+    GamepadCompanionPassageMeal = true,   -- the meal's and the fire's wait
+    GamepadCompanionMealCard = true,      -- the meal's buff
+}
+ns.GPC_ACTIVITY_FRAMES = GPC_ACTIVITY_FRAMES
 
 local function SafeFrameName(frame)
     if not frame then return nil end
@@ -1566,7 +1575,7 @@ function ns:IsCinematicBlackoutExempt(root)
     if IsNativeBankFrame(root) then return true end
     if not root or root == UIParent or root == WorldFrame or self:IsFrameGambitFrame(root) then return true end
     local name = SafeFrameName(root)
-    if name and CINEMATIC_LOCKED_NAMES[name] then return true end
+    if name and (CINEMATIC_LOCKED_NAMES[name] or GPC_ACTIVITY_FRAMES[name]) then return true end
     if IsCinematicNameplateFrame(root, name) then return true end
     if self.IsOPieSceneFrame and self:IsOPieSceneFrame(root) then return true end
     if self.IsLootSceneFrame and self:IsLootSceneFrame(root) then return true end
