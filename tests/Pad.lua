@@ -148,7 +148,7 @@ function ns:SelectPickerCandidate() chosen = chosen + 1 end
 function ns:ChooseAgain() again = again + 1 end
 local p = attached[picker]
 picker.phase, picker.candidates = "browse", { {} }
-assert(p.hasGroups()); p.groups(1); assert(cycled == -1, "R2 is Next")
+assert(p.hasGroups()); assert(p.groups(1) == false and cycled == -1, "R2 is Next; the focus stays")
 p.controls(); picker.dock.padX(); assert(chosen == 1)
 assert(p.back() == false)
 picker.phase = "confirm"
@@ -159,5 +159,6 @@ assert(p.back() == true and again == 1)
 local help = ns.HelpCenter
 help.topicButtons, help.topic = { frame(), frame() }, 2
 attached[help].groups(1); assert(help.topicButtons[1].clicks == 1)
+help.topic = 1; assert(attached[help].first() == help.topicButtons[1], "the focus on the shown topic")
 
 print("PASS: Pad.lua (steps, sliders, popups, the editor, picker and help attached)")

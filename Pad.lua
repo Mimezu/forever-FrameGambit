@@ -191,8 +191,9 @@ local function AttachPicker()
             picker.dock.padX = Browsing() and function() ns:SelectPickerCandidate() end or nil
             return MimezuPad.Collect(picker.dock, {})
         end,
-        -- (Previous is CyclePicker(1), Next CyclePicker(-1))
-        groups = function(dir) ns:CyclePicker(-dir) end,
+        -- (Previous is CyclePicker(1), Next CyclePicker(-1); the dock's buttons
+        -- stay the same, so the focus stays where it is: false)
+        groups = function(dir) ns:CyclePicker(-dir); return false end,
         hasGroups = Browsing,
         -- (B on "Use this frame?": choose again; else it cancels)
         back = function()
@@ -214,6 +215,8 @@ local function AttachHelp()
             if to then help.topicButtons[to]:Click() end
         end,
         hasGroups = function() return true end,
+        -- (after a step, and on open: the focus on the shown topic)
+        first = function() return help.topicButtons[help.topic] end,
         words = { PADTRIGGERS = "Topics" },
         footer = { help, "BOTTOMLEFT", 220, 44 },
     })
