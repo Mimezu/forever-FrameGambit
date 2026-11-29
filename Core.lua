@@ -1293,6 +1293,12 @@ local GPC_ACTIVITY_FRAMES = {
 }
 ns.GPC_ACTIVITY_FRAMES = GPC_ACTIVITY_FRAMES
 
+-- Other suite cards kept in Cinematic by default the same way (a target too: a rule takes over)
+local SUITE_KEPT_FRAMES = {
+    FloatingMapCard = true,               -- Floating Map's card: opened by hand, a map to quest by
+}
+ns.SUITE_KEPT_FRAMES = SUITE_KEPT_FRAMES
+
 local function SafeFrameName(frame)
     if not frame then return nil end
     local ok, name = pcall(CallFrameGetName, frame)
@@ -1575,7 +1581,7 @@ function ns:IsCinematicBlackoutExempt(root)
     if IsNativeBankFrame(root) then return true end
     if not root or root == UIParent or root == WorldFrame or self:IsFrameGambitFrame(root) then return true end
     local name = SafeFrameName(root)
-    if name and (CINEMATIC_LOCKED_NAMES[name] or GPC_ACTIVITY_FRAMES[name]) then return true end
+    if name and (CINEMATIC_LOCKED_NAMES[name] or GPC_ACTIVITY_FRAMES[name] or SUITE_KEPT_FRAMES[name]) then return true end
     if IsCinematicNameplateFrame(root, name) then return true end
     if self.IsOPieSceneFrame and self:IsOPieSceneFrame(root) then return true end
     if self.IsLootSceneFrame and self:IsLootSceneFrame(root) then return true end

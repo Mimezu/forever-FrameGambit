@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.17 - 2026-11-29
+
+- Floating Map's card is a known frame (Floating Map in the list), kept in Cinematic: a rule in Normal or Cinematic takes over, and its opacity multiplies the card's own
+
 ## 1.3.16 - 2026-11-28
 
 - Cinematic keeps Gamepad Companion's activity cards: fishing float, catch card, flight timer, meal & fire timer, meal card
