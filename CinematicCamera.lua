@@ -154,11 +154,25 @@ local function CurrentCurve()
     return CURVE_DEFAULT
 end
 
-local function ShoulderForZoom(zoom)
+-- The offset's size (a share of the curve's) and side, as set in the editor
+local function OffsetSetting()
+    local cinematic = FrameGambitDB and FrameGambitDB.cinematic or {}
+    local scale = math.max(0.25, math.min(2, tonumber(cinematic.cameraOffsetScale) or 1))
+    return scale, cinematic.cameraOffsetSide == "right" and "right" or "left"
+end
+
+-- The shoulder for a zoom: the curve's, sized by the setting; to the right a negative shoulder
+-- (the character on the right of the screen)
+function ns.CinematicShoulder(zoom, curve, scale, side)
     zoom = Number(zoom)
-    if not zoom then return nil end
-    local curve = CurrentCurve()
-    return math.max(0, math.min(SHOULDER_MAX, zoom * curve[1] + curve[2]))
+    if not zoom or type(curve) ~= "table" then return nil end
+    local shoulder = math.max(0, math.min(SHOULDER_MAX, (zoom * curve[1] + curve[2]) * (scale or 1)))
+    return side == "right" and -shoulder or shoulder
+end
+
+local function ShoulderForZoom(zoom)
+    local scale, side = OffsetSetting()
+    return ns.CinematicShoulder(zoom, CurrentCurve(), scale, side)
 end
 
 local function RequestCameraRefresh()
@@ -226,7 +240,20 @@ end
 
 function ns:GetCinematicCameraSettings()
     local cinematic = FrameGambitDB and FrameGambitDB.cinematic or {}
-    return math.max(40, math.min(100, tonumber(cinematic.cameraFOV) or 90)), cinematic.cameraOffsetDefault == true
+    local scale, side = OffsetSetting()
+    return math.max(40, math.min(100, tonumber(cinematic.cameraFOV) or 90)), cinematic.cameraOffsetDefault == true, scale, side
+end
+
+-- The offset's size (0.25-2, a share of the usual) and side ("left" | "right"): live if the
+-- offset is on
+function ns:SetCinematicCameraOffsetShape(scale, side)
+    if not FrameGambitDB then return false end
+    FrameGambitDB.cinematic = type(FrameGambitDB.cinematic) == "table" and FrameGambitDB.cinematic or {}
+    local c = FrameGambitDB.cinematic
+    if scale ~= nil then c.cameraOffsetScale = math.max(0.25, math.min(2, math.floor((tonumber(scale) or 1) * 20 + 0.5) / 20)) end
+    if side ~= nil then c.cameraOffsetSide = side == "right" and "right" or "left" end
+    if state.active and state.offsetEnabled and not state.dialogueActive then EnableOffset(true) end
+    return true
 end
 
 function ns:SetCinematicFOV(value)

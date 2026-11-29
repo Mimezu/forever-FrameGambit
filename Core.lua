@@ -5041,7 +5041,8 @@ function FrameGambit_ToggleCinematicCamera()
     if not ok and DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
         DEFAULT_CHAT_FRAME:AddMessage("|cff9D75FFFrame Gambit|r " .. tostring(enabledOrReason or "Camera failed"))
     elseif ok and ns.Options and ns.Options.active then
-        ns.Options.active:SetText(enabledOrReason and "Camera left" or "Camera centered")
+        local _, _, _, side = ns:GetCinematicCameraSettings()
+        ns.Options.active:SetText(enabledOrReason and ("Camera " .. (side or "left")) or "Camera centered")
         ns.Options.active:SetTextColor(unpack(ns.COLORS.teal))
     end
 end

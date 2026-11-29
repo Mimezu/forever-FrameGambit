@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.18 - 2026-11-29
+
+- Cinematic camera: an **Offset** slider (25-200% of the usual, live) beside FOV, and its side: the **Left** button beside "on entry" flips to **Right** (the character on the right of the screen). The Camera keybind toggles the offset on the side set
+
 ## 1.3.17 - 2026-11-29
 
 - Floating Map's card is a known frame (Floating Map in the list), kept in Cinematic: a rule in Normal or Cinematic takes over, and its opacity multiplies the card's own
