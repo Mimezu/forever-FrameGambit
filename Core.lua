@@ -1290,6 +1290,7 @@ local GPC_ACTIVITY_FRAMES = {
     GamepadCompanionPassageFlight = true, -- time to the flight's end
     GamepadCompanionPassageMeal = true,   -- the meal's and the fire's wait
     GamepadCompanionMealCard = true,      -- the meal's buff
+    GamepadCompanionOreCard = true,       -- the vein's or herb's haul
 }
 ns.GPC_ACTIVITY_FRAMES = GPC_ACTIVITY_FRAMES
 

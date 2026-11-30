@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.19 - 2026-11-29
+
+- Cinematic keeps Gamepad Companion's ore & herb card (each vein's haul): it was blacked out
+
 ## 1.3.18 - 2026-11-29
 
 - Cinematic camera: an **Offset** slider (25-200% of the usual, live) beside FOV, and its side: the **Left** button beside "on entry" flips to **Right** (the character on the right of the screen). The Camera keybind toggles the offset on the side set

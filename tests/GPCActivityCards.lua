@@ -17,6 +17,7 @@ local cards = {
     gpc_flight_timer = "GamepadCompanionPassageFlight",
     gpc_meal_timer = "GamepadCompanionPassageMeal",
     gpc_meal_card = "GamepadCompanionMealCard",
+    gpc_ore_card = "GamepadCompanionOreCard",
 }
 for id, name in pairs(cards) do
     local target = ns.TargetByID[id]

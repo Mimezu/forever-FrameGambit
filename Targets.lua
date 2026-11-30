@@ -84,6 +84,8 @@ ns.Targets = {
         capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
     { id = "gpc_meal_card", label = "Meal Card", source = "Gamepad Companion", names = { "GamepadCompanionMealCard" }, protected = false, layout = false,
         capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
+    { id = "gpc_ore_card", label = "Ore & Herb Card", source = "Gamepad Companion", names = { "GamepadCompanionOreCard" }, protected = false, layout = false,
+        capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
     -- Floating Map's card: kept in Cinematic until a rule says otherwise (Core.lua SUITE_KEPT_FRAMES).
     -- Its place and size stay its own (drag); a rule's opacity multiplies its own Opacity line.
     { id = "floating_map", label = "Floating Map", source = "Floating Map", names = { "FloatingMapCard" }, protected = false, layout = false,
