@@ -13,7 +13,7 @@ ns.IsFrameGambitFrame = function() return false end
 
 local target = ns.TargetByID.floating_map
 assert(target, "Floating Map is a known target")
-assert(target.names[1] == "FloatingMapCard", "it resolves FloatingMapCard")
+assert(target.names[1] == "FloatingMapFade", "it resolves FloatingMapFade (the card reads its alpha)")
 assert(target.layout == false, "its place and size stay its own")
 assert(#target.capability <= 48 and #target.capabilityNote <= 240, "guidance fits the editor")
 assert(ns:IsCinematicBlackoutExempt({ GetName = function() return "FloatingMapCard" end }), "kept in Cinematic")

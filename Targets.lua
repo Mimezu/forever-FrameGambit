@@ -87,8 +87,10 @@ ns.Targets = {
     { id = "gpc_ore_card", label = "Ore & Herb Card", source = "Gamepad Companion", names = { "GamepadCompanionOreCard" }, protected = false, layout = false,
         capability = "Shown when in use", capabilityTone = "teal", capabilityNote = "Kept in Cinematic" },
     -- Floating Map's card: kept in Cinematic until a rule says otherwise (Core.lua SUITE_KEPT_FRAMES).
-    -- Its place and size stay its own (drag); a rule's opacity multiplies its own Opacity line.
-    { id = "floating_map", label = "Floating Map", source = "Floating Map", names = { "FloatingMapCard" }, protected = false, layout = false,
+    -- Its place and size stay its own (drag). The target is FloatingMapFade, an empty frame over the
+    -- card: the card reads its alpha and fades as a whole by its own Opacity times it (the card
+    -- itself before 1.3.20, whose drawn-whole content didn't follow its alpha)
+    { id = "floating_map", label = "Floating Map", source = "Floating Map", names = { "FloatingMapFade" }, protected = false, layout = false,
         capability = "Shown when opened", capabilityTone = "teal", capabilityNote = "Kept in Cinematic. Multiplies its own Opacity" },
 }
 

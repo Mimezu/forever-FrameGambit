@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.20 - 2026-11-29
+
+- Floating Map: a rule fades the whole card, its opacity times the card's own (a 0% rule hides all of it)
+
 ## 1.3.19 - 2026-11-29
 
 - Cinematic keeps Gamepad Companion's ore & herb card (each vein's haul): it was blacked out
