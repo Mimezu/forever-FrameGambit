@@ -67,16 +67,19 @@ local function CurveAlpha(sample, rule, fallback, scale)
         yes, no = CreateColor(1, 1, 1, opacity), CreateColor(1, 1, 1, fallback)
     end
     local operator = rule.percentageOperator or "<"
-    local initial, points = no, {}
-    if operator == "<" then initial = yes; points = {{threshold, no}}
-    elseif operator == "<=" then initial = yes; points = {{after, no}}
-    elseif operator == ">" then points = {{after, yes}}
-    elseif operator == ">=" then points = {{threshold, yes}}
-    elseif operator == "=" then points = {{threshold, yes}, {after, no}}
-    elseif operator == "~=" then initial = yes; points = {{threshold, no}, {after, yes}} end
+    -- Up to two steps after the start, added in order (no point lists: this
+    -- runs per rule on every tick while health is protected).
+    local initial, x1, c1, x2, c2 = no
+    if operator == "<" then initial = yes; x1, c1 = threshold, no
+    elseif operator == "<=" then initial = yes; x1, c1 = after, no
+    elseif operator == ">" then x1, c1 = after, yes
+    elseif operator == ">=" then x1, c1 = threshold, yes
+    elseif operator == "=" then x1, c1, x2, c2 = threshold, yes, after, no
+    elseif operator == "~=" then initial = yes; x1, c1, x2, c2 = threshold, no, after, yes end
     -- Start below zero so an exact zero threshold never duplicates a point.
     curve:AddPoint(-1, initial)
-    for _, point in ipairs(points) do curve:AddPoint(point[1], point[2]) end
+    if x1 then curve:AddPoint(x1, c1) end
+    if x2 then curve:AddPoint(x2, c2) end
     local color
     if sample.mana then color = getter(sample.unit, 0, false, curve)
     else color = getter(sample.unit, false, curve) end
