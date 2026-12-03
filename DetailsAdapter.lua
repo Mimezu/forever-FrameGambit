@@ -16,9 +16,17 @@ local function Secret(value)
     return issecretvalue and issecretvalue(value) or false
 end
 
+-- Static helpers for pcall: these run for every Details window on every
+-- evaluator tick, so no closure is made per call.
+local function CallGetAlpha(frame) return frame:GetAlpha() end
+local function CallSetAlpha(frame, value) frame:SetAlpha(value) end
+local function CallIsShown(frame) return frame:IsShown() end
+local function ReadMethods(frame) return frame.GetAlpha, frame.SetAlpha, frame.GetRect, frame.IsShown end
+local function ReadGetRect(frame) return frame.GetRect end
+
 local function Alpha(frame)
     if not frame then return nil end
-    local ok, value = pcall(function() return frame:GetAlpha() end)
+    local ok, value = pcall(CallGetAlpha, frame)
     if ok and type(value) == "number" and not Secret(value) and value == value and value >= 0 and value <= 1 then
         return value
     end
@@ -27,22 +35,20 @@ end
 local function SetAlpha(frame, value)
     if not frame or type(value) ~= "number" then return false end
     guarded[frame] = true
-    local ok = pcall(function() frame:SetAlpha(value) end)
+    local ok = pcall(CallSetAlpha, frame, value)
     guarded[frame] = nil
     return ok
 end
 
 local function Shown(frame)
     if not frame then return false end
-    local ok, value = pcall(function() return frame:IsShown() end)
+    local ok, value = pcall(CallIsShown, frame)
     return ok and not Secret(value) and value == true
 end
 
 local function Usable(frame)
     if not frame then return false end
-    local ok, getAlpha, setAlpha, getRect, isShown = pcall(function()
-        return frame.GetAlpha, frame.SetAlpha, frame.GetRect, frame.IsShown
-    end)
+    local ok, getAlpha, setAlpha, getRect, isShown = pcall(ReadMethods, frame)
     return ok and type(getAlpha) == "function" and type(setAlpha) == "function"
         and type(getRect) == "function" and type(isShown) == "function"
 end
@@ -105,7 +111,7 @@ end
 local function GetInstance(index)
     local details = _G.Details
     if details and type(details.GetInstance) == "function" then
-        local ok, instance = pcall(function() return details:GetInstance(index) end)
+        local ok, instance = pcall(details.GetInstance, details, index)
         if ok and type(instance) == "table" then
             if type(instance.IsEnabled) == "function" then
                 local enabledOK, enabled = pcall(instance.IsEnabled, instance)
@@ -116,31 +122,62 @@ local function GetInstance(index)
     end
 end
 
-local function CurrentMembers(index)
+local function IsMember(members, frame) return frame == members[1] or frame == members[2] end
+
+-- One candidate of the hover area. Returns false at the first missing one:
+-- the list is base, rows, title bar, top frame, and stops there.
+local function AddGeometry(members, geometry, frame)
+    if frame == nil then return false end
+    if frame and not IsMember(members, frame) then
+        local ok, getRect = pcall(ReadGetRect, frame)
+        if ok and type(getRect) == "function" then geometry[#geometry + 1] = frame end
+    elseif frame then
+        geometry[#geometry + 1] = frame
+    end
+    return true
+end
+
+-- Fills the caller's lists (emptied first) with the instance's frames that
+-- fade together and those whose rectangles make its hover area. Returns the
+-- visual frame, or nil when the window is gone.
+local function CurrentMembers(index, members, geometry)
+    for i = #members, 1, -1 do members[i] = nil end
+    for i = #geometry, 1, -1 do geometry[i] = nil end
     local instance = GetInstance(index)
     -- Named frames can survive a disabled/deleted Details instance. The
     -- instance API is authoritative; never resurrect one through stale globals.
     if not instance then return nil end
     local base = instance.baseframe
     local rows = instance.rowframe
-    local members, seen = {}, {}
-    for _, frame in ipairs({ base, rows }) do
-        if Usable(frame) and not seen[frame] then
-            seen[frame] = true
-            members[#members + 1] = frame
-        end
+    if base ~= nil then
+        if Usable(base) then members[#members + 1] = base end
+        if rows ~= nil and Usable(rows) and not IsMember(members, rows) then members[#members + 1] = rows end
     end
     if #members == 0 then return nil end
-    local geometry = {}
-    for _, frame in ipairs({ base, rows, base and base.titleBar, base and base.UPFrame }) do
-        if frame and not seen[frame] then
-            local ok, getRect = pcall(function() return frame.GetRect end)
-            if ok and type(getRect) == "function" then geometry[#geometry + 1] = frame end
-        elseif frame then
-            geometry[#geometry + 1] = frame
-        end
+    if AddGeometry(members, geometry, base) and AddGeometry(members, geometry, rows)
+        and AddGeometry(members, geometry, base and base.titleBar) then
+        AddGeometry(members, geometry, base and base.UPFrame)
     end
-    return members, members[1], geometry
+    return members[1]
+end
+
+local scratchMembers, scratchGeometry = {}, {}
+
+local function SameList(list, other)
+    if type(other) ~= "table" or #list ~= #other then return false end
+    for i = 1, #list do if list[i] ~= other[i] then return false end end
+    return true
+end
+
+local function CopyList(list)
+    local copy = {}
+    for i = 1, #list do copy[i] = list[i] end
+    return copy
+end
+
+local function FinishRefresh(state, now, ok)
+    state.refreshAt, state.refreshOK = now, ok
+    return ok
 end
 
 local function Refresh(state)
@@ -150,40 +187,43 @@ local function Refresh(state)
     -- cadence and never delays a meaningful Details instance rebuild.
     local now = GetTime()
     if state.refreshAt and now - state.refreshAt < 0.01 then return state.refreshOK end
-    local function Finish(ok)
-        state.refreshAt, state.refreshOK = now, ok
-        return ok
-    end
     ProcessPending()
-    local members, visual, geometry = CurrentMembers(state.index)
-    if not members then return Finish(false) end
-    local current = {}
-    for _, frame in ipairs(members) do current[frame] = true end
+    local visual = CurrentMembers(state.index, scratchMembers, scratchGeometry)
+    if not visual then return FinishRefresh(state, now, false) end
+    -- While the window's frames stay the same, keep the lists already handed
+    -- out instead of making new ones on every refresh. A changed list is a
+    -- new table: one already handed out is never changed.
+    local members = SameList(scratchMembers, state.members) and state.members or CopyList(scratchMembers)
+    local geometry = SameList(scratchGeometry, state.geometry) and state.geometry or CopyList(scratchGeometry)
     if state.active then
-        for _, old in ipairs(state.members) do
-            if not current[old] then RestoreMember(state, old) end
+        if members ~= state.members then
+            local current = {}
+            for _, frame in ipairs(members) do current[frame] = true end
+            for _, old in ipairs(state.members) do
+                if not current[old] then RestoreMember(state, old) end
+            end
         end
         for _, frame in ipairs(members) do
             if not state.records[frame] then
                 local base = CaptureBase(frame)
-                if base == nil then return Finish(false) end
+                if base == nil then return FinishRefresh(state, now, false) end
                 state.records[frame] = { base = base, lastApplied = state.applied }
                 memberOwner[frame] = state
                 Hook(frame)
-                if not SetAlpha(frame, state.applied) then return Finish(false) end
+                if not SetAlpha(frame, state.applied) then return FinishRefresh(state, now, false) end
             elseif not hooked[frame] then
                 local live = Alpha(frame)
-                if live == nil then return Finish(false) end
+                if live == nil then return FinishRefresh(state, now, false) end
                 if math.abs(live - state.applied) > 0.001 then
                     state.records[frame].base = live
-                    if not SetAlpha(frame, state.applied) then return Finish(false) end
+                    if not SetAlpha(frame, state.applied) then return FinishRefresh(state, now, false) end
                 end
             end
             state.records[frame].lastApplied = state.applied
         end
     end
     state.members, state.visual, state.geometry = members, visual, geometry
-    return Finish(true)
+    return FinishRefresh(state, now, true)
 end
 
 local function UnionRect(frames)
