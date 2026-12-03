@@ -336,11 +336,12 @@ local function Release(frame)
     appliedAlpha[frame] = nil
 end
 
+-- Runs every evaluator tick: the depth cap alone ends the walk (a frame's
+-- parent chain cannot loop), so no visited set is made.
 local function IsDescendant(frame, ancestor)
-    local current, seen, depth = frame, {}, 0
-    while current and depth < 20 and not seen[current] do
+    local current, depth = frame, 0
+    while current and depth < 20 do
         if current == ancestor then return true end
-        seen[current] = true
         current = Method(current, "GetParent")
         depth = depth + 1
     end
