@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.21 - 2026-12-03
+
+- Lighter: about a third of the memory churn it had (rules, health/mana rules, Details windows, minimap). Same fades, same timings
+
 ## 1.3.20 - 2026-11-29
 
 - Floating Map: a rule fades the whole card, its opacity times the card's own (a 0% rule hides all of it)
