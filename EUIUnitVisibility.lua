@@ -100,11 +100,16 @@ local function Hook(frame)
     return hooked[frame] == true
 end
 
+local function VisibilityWrapper(frame) return frame._visWrap end
+local function PortraitModel(frame)
+    return frame.Portrait and frame.Portrait.backdrop and frame.Portrait.backdrop._3d
+end
+
 local function ResolveFrames()
     ProcessPending()
     local nextVisual = _G.EllesmereUIUnitFrames_Player or _G.PlayerFrame
     if not nextVisual then return nil end
-    local ok, wrapper = pcall(function() return nextVisual._visWrap end)
+    local ok, wrapper = pcall(VisibilityWrapper, nextVisual)
     local nextOwner = ok and wrapper or nil
     if not nextOwner then nextOwner = nextVisual end
     if nextOwner ~= owner then
@@ -119,9 +124,7 @@ local function ResolveFrames()
     else
         visual = nextVisual
     end
-    local okPortrait, nextPortrait = pcall(function()
-        return visual.Portrait and visual.Portrait.backdrop and visual.Portrait.backdrop._3d
-    end)
+    local okPortrait, nextPortrait = pcall(PortraitModel, visual)
     if not okPortrait then nextPortrait = nil end
     if nextPortrait ~= portrait then
         local nextPortraitAlpha = nextPortrait and CaptureBase(nextPortrait) or nil

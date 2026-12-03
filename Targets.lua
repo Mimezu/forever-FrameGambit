@@ -200,6 +200,7 @@ function ns:GetTargetCapability(target)
     return "Opacity only", "Size and position optional", "accent"
 end
 
+local NO_NAMES = {}
 function ns:ResolveTarget(id)
     local target = self.TargetByID[id]
     if not target then return nil end
@@ -211,7 +212,7 @@ function ns:ResolveTarget(id)
         end
     end
     local fallback
-    for _, name in ipairs(target.names or {}) do
+    for _, name in ipairs(target.names or NO_NAMES) do
         local frame = _G[name]
         if IsUsableTargetFrame(frame) then
             if self.PrepareGamepadClassTarget then self:PrepareGamepadClassTarget(frame, target) end

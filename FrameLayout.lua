@@ -211,6 +211,7 @@ local function ReadScale(frame)
 end
 
 -- Target-level support, without taking the frame over.
+local LAYOUT_METHODS = { "SetPoint", "SetScale", "GetScale", "GetEffectiveScale", "GetSize" }
 function ns:GetFrameLayoutSupport(id)
     local target = self.TargetByID[id]
     if not target then return false, "Not available" end
@@ -223,7 +224,7 @@ function ns:GetFrameLayoutSupport(id)
     if record and not record.releasing then return true end
     local frame = self:ResolveTarget(id)
     if not frame then return false, "Open it first" end
-    for _, name in ipairs({ "SetPoint", "SetScale", "GetScale", "GetEffectiveScale", "GetSize" }) do
+    for _, name in ipairs(LAYOUT_METHODS) do
         if not Method(frame, name) then return false, "Fade only" end
     end
     local forbidden = Method(frame, "IsForbidden")
