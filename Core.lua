@@ -3318,6 +3318,19 @@ end
 local FISHING_SPELL_IDS = { [7620] = true, [7731] = true, [7732] = true, [18248] = true, [131474] = true }
 
 
+-- A protected sample only names its unit and resource and is never changed,
+-- so one is kept per unit and resource instead of a new table every tick.
+local protectedHealthSamples, protectedManaSamples = {}, {}
+local function ProtectedSample(unit, mana)
+    local byUnit = mana and protectedManaSamples or protectedHealthSamples
+    local sample = byUnit[unit]
+    if not sample then
+        sample = { protectedPercentage = true, unit = unit, mana = mana or nil }
+        byUnit[unit] = sample
+    end
+    return sample
+end
+
 -- Sample each requested unit/resource once per shared evaluator tick, never per frame.
 -- Secret values must be discarded before any comparisons or arithmetic.
 local function ReadUnitPercentage(unit, mana)
@@ -3328,11 +3341,11 @@ local function ReadUnitPercentage(unit, mana)
         maximum = SafeValue(UnitPowerMax, unit, 0)
         if type(maximum) == "number" and maximum <= 0 then return nil end
         local ok, value = pcall(UnitPower, unit, 0)
-        if ok and IsSecret(value) then return { protectedPercentage = true, unit = unit, mana = true } end
+        if ok and IsSecret(value) then return ProtectedSample(unit, true) end
         current = ok and value or nil
     else
         local ok, value = pcall(UnitHealth, unit)
-        if ok and IsSecret(value) then return { protectedPercentage = true, unit = unit } end
+        if ok and IsSecret(value) then return ProtectedSample(unit, false) end
         current, maximum = ok and value or nil, SafeValue(UnitHealthMax, unit)
     end
     if type(current) ~= "number" or type(maximum) ~= "number"
@@ -3343,43 +3356,60 @@ end
 
 -- Numbered selectors follow the actual compact party frame assignment, which
 -- Blizzard can reorder. Unknown/secret assignments never fall back to another unit.
+local function PartyMemberFrameUnit(member)
+    local frame = _G["CompactPartyFrameMember" .. member]
+        or (CompactPartyFrame and CompactPartyFrame.memberUnitFrames and CompactPartyFrame.memberUnitFrames[member])
+    return frame and frame.unit
+end
+
 function ns:GetPartyMemberUnit(member)
-    local ok, unit = pcall(function()
-        local frame = _G["CompactPartyFrameMember" .. member]
-            or (CompactPartyFrame and CompactPartyFrame.memberUnitFrames and CompactPartyFrame.memberUnitFrames[member])
-        return frame and frame.unit
-    end)
+    local ok, unit = pcall(PartyMemberFrameUnit, member)
     if not ok or IsSecret(unit) or type(unit) ~= "string" then return nil end
     if unit == "player" or unit:match("^party[1-4]$") then return unit end
 end
 
 local PARTY_PERCENTAGE_CONDITIONS = { "party_health", "party_mana" }
+local PARTY_UNITS = { "party1", "party2", "party3", "party4" }
+
+-- The context is rebuilt every evaluator tick: its tables are emptied and
+-- refilled rather than made anew. They are read only within the same tick.
+local percentageSamples = {}
+local percentageMembersByCondition = {}
+local percentageValues = { party_health = {}, party_mana = {} }
+local percentageMembers = { party_health = {}, party_mana = {} }
+
+local function ReadSample(unit, mana)
+    local key = unit .. (mana and ":mana" or ":health")
+    local sample = percentageSamples[key]
+    if sample == nil then
+        sample = ReadUnitPercentage(unit, mana) or false
+        percentageSamples[key] = sample
+    end
+    if sample ~= false then return sample end
+end
 
 function ns:BuildPercentageContext(needed, context)
     if not (needed.player_health or needed.player_mana or needed.party_health or needed.party_mana) then return end
-    local samples = {}
-    local function Read(unit, mana)
-        local key = unit .. (mana and ":mana" or ":health")
-        if samples[key] == nil then samples[key] = ReadUnitPercentage(unit, mana) or false end
-        if samples[key] ~= false then return samples[key] end
-    end
-    if needed.player_health then context.player_health = Read("player", false) end
-    if needed.player_mana then context.player_mana = Read("player", true) end
+    ClearTable(percentageSamples)
+    if needed.player_health then context.player_health = ReadSample("player", false) end
+    if needed.player_mana then context.player_mana = ReadSample("player", true) end
     if (needed.party_health or needed.party_mana) and SafeBoolean(IsInRaid) == false then
-        context.partyMemberPercentages = {}
+        local byCondition = ClearTable(percentageMembersByCondition)
+        context.partyMemberPercentages = byCondition
         for _, condition in ipairs(PARTY_PERCENTAGE_CONDITIONS) do
             if needed[condition] then
-                local values, members = {}, {}
+                local values, members = percentageValues[condition], ClearTable(percentageMembers[condition])
+                for index = #values, 1, -1 do values[index] = nil end
                 local mana = condition == "party_mana"
-                for index = 1, 4 do
-                    local value = Read("party" .. index, mana)
+                for _, unit in ipairs(PARTY_UNITS) do
+                    local value = ReadSample(unit, mana)
                     if value ~= nil then values[#values + 1] = value end
                 end
-                for member in pairs(needed.partyMembers or {}) do
+                for member in pairs(needed.partyMembers or NO_ENTRIES) do
                     local unit = self:GetPartyMemberUnit(member)
-                    if unit then members[member] = Read(unit, mana) end
+                    if unit then members[member] = ReadSample(unit, mana) end
                 end
-                context[condition], context.partyMemberPercentages[condition] = values, members
+                context[condition], byCondition[condition] = values, members
             end
         end
     end
@@ -3921,10 +3951,17 @@ end
 -- The cache is live only inside one evaluator tick; every tick starts empty.
 -- The same window holds a memo for pure frame-ancestry checks (suite window,
 -- Frame Gambit's own UI), asked hundreds of times per tick for the same frames.
+-- The memo tables are emptied and reused each tick rather than made anew, so
+-- the evaluator does not leave them behind as garbage 20 times a second.
+local tickMemoStore = {}
 function ns:BeginTargetResolveCache()
     resolvedStamp = nil
     resolveCacheActive = true
-    self.tickMemo = { stamp = GetTime() }
+    for kind, memo in pairs(tickMemoStore) do
+        if type(memo) == "table" then ClearTable(memo) end
+    end
+    tickMemoStore.stamp = GetTime()
+    self.tickMemo = tickMemoStore
 end
 
 function ns:EndTargetResolveCache()
