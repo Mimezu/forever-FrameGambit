@@ -119,16 +119,21 @@ function ns:EvaluateProtectedPercentages(id, settings, seen, now, outputScale)
     if not self:HasUnconditionalMouseover(settings) and self:IsLinkedParentHovered(id) then
         return true, outputScale, 0, LINKED_PARENT_HOVER_REACTION
     end
-    seen = seen or {}
     local alpha = (settings.atRest or 0.12) * outputScale
     local activeIndex, activeRule, inheritedFrom
-    if not seen[id] then
-        seen[id] = true
+    -- The visited set is made only when a visibility parent exists.
+    if not (seen and seen[id]) then
         local parentID = self:GetVisibilityParent(id)
         local parent = parentID and self:GetTargetSettings(parentID)
-        if parent and parent.enabled ~= false and not seen[parentID] then
-            alpha, activeIndex, activeRule, inheritedFrom = self:Evaluate(parentID, parent, seen, now, outputScale)
-            inheritedFrom = inheritedFrom or parentID
+        if parent and parent.enabled ~= false then
+            seen = seen or {}
+            seen[id] = true
+            if not seen[parentID] then
+                alpha, activeIndex, activeRule, inheritedFrom = self:Evaluate(parentID, parent, seen, now, outputScale)
+                inheritedFrom = inheritedFrom or parentID
+            end
+        elseif seen then
+            seen[id] = true
         end
     end
     -- Fold from the bottom. Each protected rule selects its opacity or the

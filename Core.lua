@@ -3665,14 +3665,21 @@ function ns:Evaluate(id, settings, seen, evaluationNow, outputScale)
             return (reaction.opacity or 1) * outputScale, index, reaction
         end
     end
-    seen = seen or {}
-    if not seen[id] then
-        seen[id] = true
+    -- The visited set guards visibility-parent loops. It is made only when a
+    -- parent exists: most targets have none, and this runs for every target
+    -- on every evaluator tick.
+    if not (seen and seen[id]) then
         local parentID = self:GetVisibilityParent(id)
         local parentSettings = parentID and self:GetTargetSettings(parentID)
-        if parentSettings and parentSettings.enabled ~= false and not seen[parentID] then
-            local opacity, index, reaction, inheritedFrom = self:Evaluate(parentID, parentSettings, seen, evaluationNow, outputScale)
-            return opacity, index, reaction, inheritedFrom or parentID
+        if parentSettings and parentSettings.enabled ~= false then
+            seen = seen or {}
+            seen[id] = true
+            if not seen[parentID] then
+                local opacity, index, reaction, inheritedFrom = self:Evaluate(parentID, parentSettings, seen, evaluationNow, outputScale)
+                return opacity, index, reaction, inheritedFrom or parentID
+            end
+        elseif seen then
+            seen[id] = true
         end
     end
     return (settings.atRest or 0.12) * outputScale, nil, nil
