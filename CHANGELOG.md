@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.22 - 2026-12-03
+
+- Screenshot without interface hides the Floating Map card too
+
 ## 1.3.21 - 2026-12-03
 
 - Lighter: about a third of the memory churn it had (rules, health/mana rules, Details windows, minimap). Same fades, same timings

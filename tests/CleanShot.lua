@@ -149,4 +149,20 @@ FrameGambit_CleanScreenshot(); Saved(); RunTimers()
 equal(uiShown, false, "Alt+Z hidden before: stays hidden"); equal(altZ, 0, "still no Alt+Z")
 uiShown = true
 
+-- Floating Map's card: drawn into a buffer of its own, which ignores the interface's opacity without
+-- saying so. It and its Frame Gambit layer go to 0, and back.
+FloatingMapCard = Obj(UIParent, {alpha = 0.45})
+FloatingMapFade = Obj(FloatingMapCard, {alpha = 0.7})
+all[#all + 1] = FloatingMapCard; all[#all + 1] = FloatingMapFade
+local cardAtShot, fadeAtShot
+local plainShot = Screenshot
+Screenshot = function() plainShot(); cardAtShot, fadeAtShot = FloatingMapCard.alpha, FloatingMapFade.alpha end
+FrameGambit_CleanScreenshot()
+equal(cardAtShot, 0, "floating map card gone"); equal(fadeAtShot, 0, "its Frame Gambit layer at 0 too")
+Saved(); RunTimers()
+equal(FloatingMapCard.alpha, 0.45, "card back at its own opacity"); equal(FloatingMapFade.alpha, 0.7, "its layer back")
+FloatingMapCard.visible = false
+FrameGambit_CleanScreenshot(); equal(cardAtShot, 0.45, "a closed card untouched"); Saved(); RunTimers()
+Screenshot = plainShot
+
 print("PASS: " .. passed .. " clean screenshot assertions")

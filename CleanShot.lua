@@ -16,7 +16,8 @@
 -- Opacity 0 on the interface misses what is not under it: one sweep of every
 -- frame also takes to 0 the visible frames parented to nothing or to the
 -- world, and the frames and textures that ignore their parent's opacity.
--- Each goes back to its own opacity after the shot.
+-- Each goes back to its own opacity after the shot. So do the frames drawn
+-- into a buffer of their own (Floating Map's card), which ignore it too.
 
 BINDING_NAME_FRAMEGAMBIT_CLEAN_SCREENSHOT = "Screenshot without interface"
 
@@ -29,6 +30,7 @@ local NAMES = {
     "UnitNameFriendlyPetName", "UnitNameFriendlyGuardianName", "UnitNameFriendlyMinionName", "UnitNameFriendlyTotemName",
     "UnitNameEnemyPetName", "UnitNameEnemyGuardianName", "UnitNameEnemyMinionName", "UnitNameEnemyTotemName",
 }
+local BUFFERED = {"FloatingMapFade", "FloatingMapCard"}
 local CAMERA = {"CameraKeepCharacterCentered", "CameraReduceUnexpectedMovement", "test_cameraDynamicPitch", "test_cameraOverShoulder"}
 
 local pending -- { alpha = UIParent's opacity before, world = true if we hid nameplates, names = {}, camera = {} }
@@ -107,6 +109,13 @@ local function Sweep(p)
             end
         end
         frame = EnumerateFrames(frame)
+    end
+    -- Drawn into a buffer of their own, which ignores the interface's opacity
+    -- without saying so: Floating Map's card (its Frame Gambit layer first, so
+    -- the card's own opacity, worked out from it each frame, stays at 0).
+    for _, name in ipairs(BUFFERED) do
+        local object = rawget(_G, name)
+        if object and Call(object, "IsVisible") == true then Fade(p, object) end
     end
 end
 local function Unsweep(p)
