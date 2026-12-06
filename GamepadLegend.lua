@@ -7,9 +7,12 @@ local function Secret(value) return issecretvalue and issecretvalue(value) or fa
 local function Number(value)
     return not Secret(value) and type(value) == "number" and value == value and math.abs(value) <= 10000000
 end
+-- Named callees for pcall (lookup and call stay inside it): no closure per call.
+local function CallMethod(object, method) return object[method](object) end
+local function IndexKey(object, key) return object[key] end
 local function Call(object, method)
     if not object or Secret(object) then return nil end
-    local ok, a, b, c, d = pcall(function() return object[method](object) end)
+    local ok, a, b, c, d = pcall(CallMethod, object, method)
     if ok then return a, b, c, d end
 end
 local function Alpha(root)
@@ -25,7 +28,7 @@ end
 -- bounds, without changing their visibility, geometry or ownership.
 local function Bounds(root)
     if not Shown(root) then return end
-    local ok, nativeGroups = pcall(function() return root.groups end)
+    local ok, nativeGroups = pcall(IndexKey, root, "groups")
     if not ok or Secret(nativeGroups) or type(nativeGroups) ~= "table" then return end
     local left, bottom, right, top
     for _, name in ipairs(groups) do

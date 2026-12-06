@@ -32,9 +32,13 @@ local function Module()
     if type(chat) == "table" and type(chat.SetChatAlpha) == "function" then return module, chat end
 end
 
+-- Named callees for pcall: these run every evaluator tick.
+local function CallGetRect(frame) return frame:GetRect() end
+local function CallGetAlpha(frame) return frame:GetAlpha() end
+
 local function Rect(frame)
     if not frame then return nil end
-    local ok, left, bottom, width, height = pcall(function() return frame:GetRect() end)
+    local ok, left, bottom, width, height = pcall(CallGetRect, frame)
     if ok and type(left) == "number" and type(bottom) == "number" and type(width) == "number" and type(height) == "number"
         and not Secret(left) and not Secret(bottom) and not Secret(width) and not Secret(height)
         and left == left and bottom == bottom and width == width and height == height and width > 0 and height > 0 then
@@ -56,7 +60,7 @@ end
 local function VisualAlpha()
     local frame = VisualFrame()
     if not frame then return nil end
-    local ok, alpha = pcall(function() return frame:GetAlpha() end)
+    local ok, alpha = pcall(CallGetAlpha, frame)
     if ok and type(alpha) == "number" and not Secret(alpha) and alpha == alpha and alpha >= 0 and alpha <= 1 then
         return alpha
     end

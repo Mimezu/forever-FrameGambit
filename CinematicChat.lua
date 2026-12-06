@@ -27,13 +27,16 @@ local function SetInputActive(active)
     if ns.SetCinematicChatInputActive then ns:SetCinematicChatInputActive(active) end
 end
 
+-- Named callee for pcall: this runs every evaluator tick.
+local function CallHasFocus(editBox) return editBox:HasFocus() end
+
 function ns:RefreshChatInput()
     local editBox, readable = ActiveEditBox()
     if not readable then return end
     if not editBox then SetInputActive(false); return end
     -- An active IM input can remain selected after focus moves elsewhere.
     -- Check actual keyboard focus; do not inspect message text or keystrokes.
-    local ok, focused = pcall(function() return editBox:HasFocus() end)
+    local ok, focused = pcall(CallHasFocus, editBox)
     if ok and not Secret(focused) then
         SetInputActive(focused == true)
     elseif not ok then

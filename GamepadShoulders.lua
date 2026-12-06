@@ -12,11 +12,14 @@ local function Alpha(region)
     if ok and not Secret(value) and type(value) == "number" and value == value and value >= 0 and value <= 1 then return value end
 end
 
+-- Named callee for pcall (the lookups stay inside it): runs every resolve.
+local function ReadMethods(region)
+    return region.GetAlpha, region.SetAlpha, region.GetRect, region.IsShown
+end
+
 local function Usable(region)
     if not region or Secret(region) then return false end
-    local ok, getAlpha, setAlpha, getRect, isShown = pcall(function()
-        return region.GetAlpha, region.SetAlpha, region.GetRect, region.IsShown
-    end)
+    local ok, getAlpha, setAlpha, getRect, isShown = pcall(ReadMethods, region)
     return ok and type(getAlpha) == "function" and type(setAlpha) == "function"
         and type(getRect) == "function" and type(isShown) == "function"
 end
@@ -84,6 +87,7 @@ end
 
 for _, entry in ipairs({ { "left", "Left" }, { "right", "Right" } }) do
     local key, prefix, current = entry[1], entry[2], nil
+    local backgroundKey, iconKey, highlightKey = prefix .. "ShoulderBackground", prefix .. "ShoulderIcon", prefix .. "ShoulderHighlight"
     ns:RegisterTarget({
         id = "gamepad_shoulder_" .. key, label = "Gamepad - " .. prefix .. " shoulder",
         source = "Blizzard", protected = true, skipManagedAlphaHook = true,
@@ -93,10 +97,11 @@ for _, entry in ipairs({ { "left", "Left" }, { "right", "Right" } }) do
             local root = _G.GamepadMainActionBarFrame
             local unit = root and root.PageUnit
             if not unit then current = nil; return nil end
-            local members = { unit[prefix .. "ShoulderBackground"], unit[prefix .. "ShoulderIcon"], unit[prefix .. "ShoulderHighlight"] }
-            for index = 1, 3 do if not Usable(members[index]) then current = nil; return nil end end
-            if not current or current.members[1] ~= members[1] or current.members[2] ~= members[2] or current.members[3] ~= members[3] then
-                current = NewProxy(members)
+            -- Read into locals; a members list is made only for a new proxy.
+            local background, icon, highlight = unit[backgroundKey], unit[iconKey], unit[highlightKey]
+            if not Usable(background) or not Usable(icon) or not Usable(highlight) then current = nil; return nil end
+            if not current or current.members[1] ~= background or current.members[2] ~= icon or current.members[3] ~= highlight then
+                current = NewProxy({ background, icon, highlight })
             end
             if current.active then current:SetAlpha(current.applied) end
             return current

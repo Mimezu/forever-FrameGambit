@@ -57,6 +57,8 @@ end
 
 -- Indexing stays inside pcall (a forbidden frame can error); no closure per call.
 local function IndexFrame(object, key) return object[key] end
+-- object[key](object, value), the lookup and the call both inside pcall.
+local function CallSetter(object, key, value) object[key](object, value) end
 
 local function Method(object, name, ...)
     if not object then return nil end
@@ -89,7 +91,12 @@ end
 
 local function WriteBlob(map, state, channel, value)
     state.guard = true
-    local ok = pcall(function() map["Set" .. channel.name](map, value) end)
+    local setter = channel.setter
+    if not setter then
+        setter = "Set" .. channel.name
+        channel.setter = setter
+    end
+    local ok = pcall(CallSetter, map, setter, value)
     state.guard = false
     if ok then
         channel.applied = value
@@ -110,7 +117,7 @@ local function ObserveBlobs(map)
     if state.observed then return state end
     local complete = true
     for _, name in ipairs(blobMethods) do
-        local ok, setter = pcall(function() return map["Set" .. name] end)
+        local ok, setter = pcall(IndexFrame, map, "Set" .. name)
         if ok and type(setter) == "function" then
             local channel = state.channels[name]
             if not channel then
@@ -229,6 +236,8 @@ local function RestoreRenderers(exceptMap)
     return complete
 end
 
+local SHOW_HIDE = { "Show", "Hide" }
+
 local function UpdateRenderer(map, alpha)
     if alpha > 0 then RestoreRenderers(); return end
     RestoreRenderers(map)
@@ -238,7 +247,7 @@ local function UpdateRenderer(map, alpha)
         state = {}
         rendererStates[map] = state
     end
-    for _, method in ipairs({ "Show", "Hide" }) do
+    for _, method in ipairs(SHOW_HIDE) do
         if not state[method] then
             local hostShown = method == "Show"
             state[method] = pcall(hooksecurefunc, map, method, function()
@@ -279,7 +288,7 @@ end
 local function SetAlpha(frame, value)
     if not ValidAlpha(value) then return false end
     guarded[frame] = true
-    local ok = pcall(function() frame:SetAlpha(value) end)
+    local ok = pcall(CallSetter, frame, "SetAlpha", value)
     guarded[frame] = nil
     if ok then appliedAlpha[frame] = Alpha(frame) or value end
     return ok
@@ -348,22 +357,24 @@ local function IsDescendant(frame, ancestor)
     return false
 end
 
+-- pcall's results without its status, packed once (no shift of the list).
+local function PackResults(ok, ...)
+    if not ok then return {} end
+    return { ... }
+end
+
 local function Children(frame)
     if not frame then return {} end
     local okMethod, callback = pcall(IndexFrame, frame, "GetChildren")
     if not okMethod or type(callback) ~= "function" then return {} end
-    local values = { pcall(callback, frame) }
-    if not table.remove(values, 1) then return {} end
-    return values
+    return PackResults(pcall(callback, frame))
 end
 
 local function Regions(frame)
     if not frame then return {} end
     local okMethod, callback = pcall(IndexFrame, frame, "GetRegions")
     if not okMethod or type(callback) ~= "function" then return {} end
-    local values = { pcall(callback, frame) }
-    if not table.remove(values, 1) then return {} end
-    return values
+    return PackResults(pcall(callback, frame))
 end
 
 local function VisualChildren(frame)
@@ -590,13 +601,13 @@ end
 
 local function HasNativeMarkerSetter(minimap)
     if not minimap then return false end
-    local ok, setter = pcall(function() return minimap.SetIconScale end)
+    local ok, setter = pcall(IndexFrame, minimap, "SetIconScale")
     return ok and type(setter) == "function"
 end
 
 local function SetNativeMarkerScale(minimap, value)
     if not minimap or not ValidScale(value) then return false end
-    local okMethod, setter = pcall(function() return minimap.SetIconScale end)
+    local okMethod, setter = pcall(IndexFrame, minimap, "SetIconScale")
     if not okMethod or type(setter) ~= "function" then return false end
     nativeMarkerGuard = true
     local ok = pcall(setter, minimap, value)

@@ -541,6 +541,8 @@ local function CallFrameSetAlpha(frame, alpha)
     frame:SetAlpha(alpha)
 end
 
+local function IndexFrameKey(frame, key) return frame[key] end
+
 local function SafeSetFrameAlpha(frame, alpha)
     if type(alpha) == "table" and alpha.opaqueAlpha then alpha = alpha.value end
     return pcall(CallFrameSetAlpha, frame, alpha)
@@ -1400,7 +1402,7 @@ end
 
 local function SafeFrameMarker(frame, key)
     if not frame then return nil end
-    local ok, marker = pcall(function() return frame[key] end)
+    local ok, marker = pcall(IndexFrameKey, frame, key)
     return ok and not IsSecret(marker) and marker or nil
 end
 
@@ -3897,7 +3899,7 @@ function ns:FrameContainsCursor(frame, x, y)
     if not left then return false end
     if type(x) ~= "number" or type(y) ~= "number" then
         local cursorOK, rawX, rawY = pcall(GetCursorPosition)
-        local scaleOK, scale = pcall(function() return UIParent:GetEffectiveScale() end)
+        local scaleOK, scale = pcall(CallFrameGetEffectiveScale, UIParent)
         if not cursorOK or not scaleOK or IsSecret(rawX) or IsSecret(rawY) or IsSecret(scale)
             or type(rawX) ~= "number" or type(rawY) ~= "number" or type(scale) ~= "number"
             or rawX ~= rawX or rawY ~= rawY or scale ~= scale or scale <= 0 then return false end
@@ -4828,9 +4830,11 @@ local PLAYER_SPELLCAST_EVENTS = setmetatable({}, { __index = function(cache, eve
     return matched
 end })
 
+local function OnDriverUpdate(_, elapsed) ns:Tick(elapsed) end
+
 function ns:Wake()
     if not driver:GetScript("OnUpdate") then
-        driver:SetScript("OnUpdate", function(_, elapsed) ns:Tick(elapsed) end)
+        driver:SetScript("OnUpdate", OnDriverUpdate)
     end
 end
 

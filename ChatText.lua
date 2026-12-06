@@ -55,25 +55,36 @@ function ns:GetChatTextMatchTime(rule)
     return record and record.query == self:NormalizeChatText(rule.chatText) and record.time or nil
 end
 
+-- Hoisted: the scan below runs every second, so it makes no closures or lists.
+local NO_NAMES = {}
+local LIFECYCLE = { "FCF_OpenNewWindow", "FCF_OpenTemporaryWindow" }
+local CHAT_FRAME_NAMES = setmetatable({}, { __index = function(names, index)
+    local name = "ChatFrame" .. index
+    rawset(names, index, name)
+    return name
+end })
+
+local function IndexAddMessage(frame) return frame.AddMessage end
+local function OnAddMessage(_, text) ns:ObserveChatTextMessage(text) end
+
+local function Hook(frame)
+    if not frame or hooked[frame] then return end
+    local ok, method = pcall(IndexAddMessage, frame)
+    if ok and type(method) == "function" then
+        hooked[frame] = pcall(hooksecurefunc, frame, "AddMessage", OnAddMessage)
+    end
+end
+
 function ns:RefreshChatTextHooks(force)
     local now = GetTime()
     if not force and now < nextScan then return end
     nextScan = now + 1
     if type(hooksecurefunc) ~= "function" then return end
-    local function Hook(frame)
-        if not frame or hooked[frame] then return end
-        local ok, method = pcall(function() return frame.AddMessage end)
-        if ok and type(method) == "function" then
-            hooked[frame] = pcall(hooksecurefunc, frame, "AddMessage", function(_, text)
-                ns:ObserveChatTextMessage(text)
-            end)
-        end
-    end
-    for _, name in pairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
+    for _, name in pairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or NO_NAMES) do
         if type(name) == "string" then Hook(_G[name]) end
     end
-    for index = 1, NUM_CHAT_WINDOWS or 10 do Hook(_G["ChatFrame" .. index]) end
-    for _, name in ipairs({ "FCF_OpenNewWindow", "FCF_OpenTemporaryWindow" }) do
+    for index = 1, NUM_CHAT_WINDOWS or 10 do Hook(_G[CHAT_FRAME_NAMES[index]]) end
+    for _, name in ipairs(LIFECYCLE) do
         if not lifecycle[name] and type(_G[name]) == "function" then
             lifecycle[name] = pcall(hooksecurefunc, name, function() ns:RefreshChatTextHooks(true) end)
         end
