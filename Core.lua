@@ -49,7 +49,7 @@ local VALID_APPEARANCE_THEMES = {
     charcoal = true, chalk = true, tungsten = true, editorial = true,
     snes = true, famicom = true, gamecube = true, genesis = true,
     ps1 = true, ps2 = true, xbox = true, xbox360 = true,
-    violetmist = true, violetbloom = true,
+    violetmist = true, violetbloom = true, clean = true,
 }
 
 local DEFAULTS = {

@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.24 - 2026-12-06
+
+- New appearance: Clean Forever (Appearance, last row), the smooth warm look of BindCards. The Appearance list no longer cuts off its last row
+
 ## 1.3.23 - 2026-12-06
 
 - Lighter: city and meal rules read once per zone or aura change, fewer per-tick allocations, chat walked once per addon-load burst. Same fades, same timings

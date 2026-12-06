@@ -486,7 +486,8 @@ function Skin:Slider(slider, enabled)
         slider:SetBackdropBorderColor(0, 0, 0, 0)
         slider:SetThumbTexture(state.thumb)
         state.original:Hide()
-    else
+    elseif slider:GetThumbTexture() == state.thumb then
+        -- Only take back our own thumb: another skin (Clean) may hold it.
         slider:SetThumbTexture(state.original)
         state.original:Show()
     end

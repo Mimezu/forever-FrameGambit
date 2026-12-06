@@ -100,6 +100,16 @@ local APPEARANCE_THEMES = {
         drop="735325", amber="FFCC66", red="E55B50", text="EEE3CE",
         muted="BBA98C", topText="FFF3CC",
     }, { accent={1, .82, 0, 1} }),
+    -- Clean Forever: BindCards' smooth warm theme. Chrome is drawn by
+    -- CleanSkin.lua; tokens in docs\CLEAN-SKIN.md. Gold is the selection.
+    clean = ConsoleTheme("Clean Forever", {
+        window="1E140D", panel="1C130C", paper="1C130C", paperAlt="150E09",
+        slot="0F0A06", raised="2A1D11", hover="4F3614", border="5A4326",
+        faint="4A3620", blue="F2CC6B", blueSoft="4A3415", teal="F2CC6B",
+        drop="6FD3B2", amber="EDA840", red="E8707C", text="F0E2C4",
+        muted="B8A584", topText="FFE7A6",
+    }, { accent={0.949, 0.800, 0.420, 1}, primaryHover={0.353, 0.251, 0.098, 1},
+        inputText={0.941, 0.886, 0.769, 1} }),
     eui = PaletteTheme("Ellesmere", {
         window = { 0.015, 0.015, 0.015, 0.985 }, panel = { 0.08, 0.08, 0.08, 0.92 },
         paper = { 0.08, 0.08, 0.08, 0.92 }, paperAlt = { 0.04, 0.04, 0.04, 0.85 },
@@ -192,8 +202,18 @@ local function BundledState(object)
     return state
 end
 
+-- The skin that is on paints last, so another skin's restore (which shows
+-- the facade's flat regions again) never lands on top of it.
 local function LegacyVisual(kind, frame, state, opts)
+    local clean = activeAppearanceID == "clean"
+    if ns.CleanSkin and not clean then ns.CleanSkin:Apply(kind, frame, state, opts) end
     if ns.LegacySkin then ns.LegacySkin:Apply(kind, frame, state, opts, activeAppearanceID == "legacy") end
+    if ns.CleanSkin and clean then ns.CleanSkin:Apply(kind, frame, state, opts) end
+end
+
+local function SkinSlider(slider, cinematic)
+    if ns.LegacySkin then ns.LegacySkin:Slider(slider) end
+    if ns.CleanSkin then ns.CleanSkin:Slider(slider, cinematic) end
 end
 
 local function FadeTextureRegions(frame, keep)
@@ -617,6 +637,8 @@ end
 
 function ns:ApplyAppearanceTheme(themeID)
     activeAppearanceID = APPEARANCE_THEMES[themeID] and themeID or "eui"
+    -- Leaving Clean gives every surface back before the facade repaints.
+    if self.CleanSkin then self.CleanSkin:SetActive(activeAppearanceID == "clean") end
     UpdateEUIAccent()
     if self.LegacySkin then
         for scroll in pairs(self.LegacySkin.scrolls) do
@@ -801,6 +823,7 @@ local function SkinScrollFrame(scroll)
     -- Register even before the first Legacy selection so existing lists
     -- switch immediately, including hidden profile/connection dialogs.
     if ns.LegacySkin then ns.LegacySkin.scrolls[scroll] = false end
+    if ns.CleanSkin then ns.CleanSkin:ScrollBar(track, thumb) end
     C_Timer.After(0, UpdateThumb)
 end
 
@@ -982,6 +1005,7 @@ local function InspectorSwitch(parent, enabled)
     end
     toggle.thumb = toggle:CreateTexture(nil, "OVERLAY"); toggle.thumb:SetSize(14, 14); toggle.thumb:SetColorTexture(unpack(enabled and C.teal or C.muted))
     toggle.thumb:SetPoint(enabled and "RIGHT" or "LEFT", enabled and -3 or 3, 0)
+    if ns.CleanSkin then ns.CleanSkin:Switch(toggle, enabled) end
     return toggle
 end
 
@@ -1022,6 +1046,7 @@ local function UpdateInspectorSwitch(toggle, enabled)
     toggle.thumb:SetColorTexture(unpack(enabled and C.teal or C.muted))
     toggle.thumb:ClearAllPoints()
     toggle.thumb:SetPoint(enabled and "RIGHT" or "LEFT", enabled and -3 or 3, 0)
+    if ns.CleanSkin then ns.CleanSkin:Switch(toggle, enabled) end
 end
 
 -- One pool per editor window and appearance; a skin switch starts a new one
@@ -1209,6 +1234,7 @@ function ns:ApplyEditorTheme(force)
         panel.subtitle:SetTextColor(unpack(cinematic and CINEMATIC_ACCENT or C.muted))
     end
     if ns.LegacySkin then ns.LegacySkin:RefreshDetails(activeAppearanceID == "legacy") end
+    if ns.CleanSkin then ns.CleanSkin:Refresh() end
 end
 
 local NORMAL_LIVE_STATE_FILL = { 0.05, 0.18, 0.17, 1 }
@@ -1233,6 +1259,7 @@ local function SetReactionRowLiveState(row, isActive, isEnabled)
     row:SetBackdropBorderColor(unpack(isEnabled and C.accent or C.border))
     row.label:SetTextColor(unpack(isActive and activeInk or C.text))
     if ns.LegacySkin then ns.LegacySkin:Row(row, isActive) end
+    if ns.CleanSkin then ns.CleanSkin:Row(row, isActive, isEnabled and true or false) end
 end
 
 local function ClearChildren(frame)
@@ -1458,7 +1485,8 @@ function ns:RefreshAppearanceControls()
         button._selected = selected
         button._selectedColor = selected and C.blueSoft or nil
         button:GetFontString():SetTextColor(unpack(selected and (C.selectedText or C.text) or C.text))
-        button.appearanceIndicator:SetShown(selected)
+        -- Clean Forever marks the pick with its gold rim and glow alone.
+        button.appearanceIndicator:SetShown(selected and activeAppearanceID ~= "clean")
         button.appearanceIndicator:SetColorTexture(unpack(C.accent))
         -- The bundled facade owns the button backdrop, so ask it to repaint
         -- after changing the selected state (including its one-pixel border).
@@ -1642,6 +1670,7 @@ function ns:CreateOptions()
     settingsPicker:SetClampedToScreen(true)
     settingsPicker:EnableMouse(true)
     Backdrop(settingsPicker, C.cardAlt, C.border)
+    settingsPicker._cleanFloating = true
     ApplyEUIObject("panel", settingsPicker, { inset = true })
     settingsPicker:Hide()
     panel.settingsPicker = settingsPicker
@@ -1690,9 +1719,30 @@ function ns:CreateOptions()
     helpButton.helpDot = helpDot
     if self.HasUnreadHelp then helpDot:SetShown(self:HasUnreadHelp()) end
     appearancePicker = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    -- Six compact rows mirror BindCards' appearance menu. Keep this above
-    -- the editor content, but below every modal blocker/prompt (578+).
-    appearancePicker:SetSize(252, 236)
+    -- Compact rows mirror BindCards' appearance menu: a 3-column grid, then
+    -- full-width rows. The height follows the last row, so no row is cut
+    -- off. Keep this above the editor content, but below every modal
+    -- blocker/prompt (578+).
+    local appearanceOptions = {
+        { "eui",  "Ellesmere", 70, 10, 0 }, { "mimezu", "Mimezu", 68, 86, 0 },
+        { "luminous", "Luminous", 78, 160, 0 }, { "charcoal", "Charcoal", 70, 10, 1 },
+        { "chalk", "Chalk", 68, 86, 1 }, { "tungsten", "Tungsten", 78, 160, 1 },
+        { "editorial", "Editorial", 70, 10, 2 }, { "snes", "Super NES", 74, 86, 2 },
+        { "famicom", "Famicom", 76, 166, 2 }, { "gamecube", "GameCube", 70, 10, 3 },
+        { "genesis", "Genesis", 68, 86, 3 }, { "ps1", "PS1", 78, 160, 3 },
+        { "ps2", "PS2", 70, 10, 4 }, { "xbox", "Xbox", 68, 86, 4 },
+        { "xbox360", "Xbox 360", 78, 160, 4 }, { "violetmist", "Violet Mist", 100, 10, 5 },
+        { "violetbloom", "Violet Bloom", 120, 116, 5 },
+        { "legacy", "Blizzard Legacy", 228, 10, 6 },
+        { "clean", "Clean Forever", 228, 10, 7 },
+    }
+    local APPEARANCE_PAD, APPEARANCE_ROW, APPEARANCE_CHOICE = 12, 28, 22
+    local appearanceRows = 0
+    for _, option in ipairs(appearanceOptions) do appearanceRows = math.max(appearanceRows, option[5] + 1) end
+    local APPEARANCE_WIDTH = 252
+    local APPEARANCE_HEIGHT = APPEARANCE_PAD * 2 + (appearanceRows - 1) * APPEARANCE_ROW + APPEARANCE_CHOICE
+    appearancePicker:SetSize(APPEARANCE_WIDTH, APPEARANCE_HEIGHT)
+    appearancePicker._cleanFloating = true
     appearancePicker:SetPoint("TOP", appearance, "BOTTOM", 0, -6)
     appearancePicker:SetFrameStrata("FULLSCREEN_DIALOG")
     appearancePicker:SetFrameLevel(panel:GetFrameLevel() + 55)
@@ -1704,24 +1754,13 @@ function ns:CreateOptions()
     appearancePicker:Hide()
     panel.appearancePicker = appearancePicker
     panel.appearanceChoices = {}
-    local appearanceOptions = {
-        { "eui",  "Ellesmere", 70, 10, -25 }, { "mimezu", "Mimezu", 68, 86, -25 },
-        { "luminous", "Luminous", 78, 160, -25 }, { "charcoal", "Charcoal", 70, 10, -53 },
-        { "chalk", "Chalk", 68, 86, -53 }, { "tungsten", "Tungsten", 78, 160, -53 },
-        { "editorial", "Editorial", 70, 10, -81 }, { "snes", "Super NES", 74, 86, -81 },
-        { "famicom", "Famicom", 76, 166, -81 }, { "gamecube", "GameCube", 70, 10, -109 },
-        { "genesis", "Genesis", 68, 86, -109 }, { "ps1", "PS1", 78, 160, -109 },
-        { "ps2", "PS2", 70, 10, -137 }, { "xbox", "Xbox", 68, 86, -137 },
-        { "xbox360", "Xbox 360", 78, 160, -137 }, { "violetmist", "Violet Mist", 100, 10, -165 },
-        { "violetbloom", "Violet Bloom", 120, 116, -165 },
-        { "legacy", "Blizzard Legacy", 228, 10, -193 },
-    }
     for _, option in ipairs(appearanceOptions) do
-        local themeID, label, width, x, y = option[1], option[2], option[3], option[4], option[5]
+        local themeID, label, width, x = option[1], option[2], option[3], option[4]
+        local y = -APPEARANCE_PAD - option[5] * APPEARANCE_ROW
         local choice = Button(appearancePicker, label, width, function()
             ns:SetAppearanceTheme(themeID)
             end)
-        choice:SetHeight(22); choice:SetFrameLevel(appearancePicker:GetFrameLevel() + 1)
+        choice:SetHeight(APPEARANCE_CHOICE); choice:SetFrameLevel(appearancePicker:GetFrameLevel() + 1)
         choice:SetPoint("TOPLEFT", x, y)
         local indicator = choice:CreateTexture(nil, "OVERLAY")
         indicator:SetPoint("BOTTOMLEFT", 4, 2); indicator:SetPoint("BOTTOMRIGHT", -4, 2); indicator:SetHeight(2)
@@ -1740,7 +1779,7 @@ function ns:CreateOptions()
         local height = UIParent:GetHeight()
         if issecretvalue and issecretvalue(height) then return end
         if type(height) ~= "number" or height <= 0 then return end
-        appearancePicker:SetScale(math.max(0.50, math.min(1, (width - 20) / 252, (height - 20) / 236)))
+        appearancePicker:SetScale(math.max(0.50, math.min(1, (width - 20) / APPEARANCE_WIDTH, (height - 20) / APPEARANCE_HEIGHT)))
     end
     appearancePicker:SetScript("OnShow", function()
         if panel.settingsPicker then panel.settingsPicker:Hide() end
@@ -1771,7 +1810,7 @@ function ns:CreateOptions()
     Backdrop(cinematicControls.fovSlider, C.card, C.border)
     local fovThumb = cinematicControls.fovSlider:CreateTexture(nil, "OVERLAY")
     fovThumb:SetSize(8, 15); fovThumb:SetColorTexture(unpack(CINEMATIC_ACCENT)); cinematicControls.fovSlider:SetThumbTexture(fovThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(cinematicControls.fovSlider) end
+    SkinSlider(cinematicControls.fovSlider, true)
     cinematicControls.fovSlider:SetScript("OnValueChanged", function(_, value)
         value = math.floor(value + 0.5)
         cinematicControls.fovLabel:SetText("FOV " .. value .. "°")
@@ -1800,7 +1839,7 @@ function ns:CreateOptions()
     Backdrop(cinematicControls.offsetSlider, C.card, C.border)
     local offsetThumb = cinematicControls.offsetSlider:CreateTexture(nil, "OVERLAY")
     offsetThumb:SetSize(8, 15); offsetThumb:SetColorTexture(unpack(CINEMATIC_ACCENT)); cinematicControls.offsetSlider:SetThumbTexture(offsetThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(cinematicControls.offsetSlider) end
+    SkinSlider(cinematicControls.offsetSlider, true)
     cinematicControls.offsetSlider:SetScript("OnValueChanged", function(_, value)
         value = math.floor(value * 20 + 0.5) / 20
         cinematicControls.offsetLabel:SetText("Offset " .. math.floor(value * 100 + 0.5) .. "%")
@@ -1828,7 +1867,7 @@ function ns:CreateOptions()
     Backdrop(cinematicControls.letterboxSlider, C.card, C.border)
     local letterboxThumb = cinematicControls.letterboxSlider:CreateTexture(nil, "OVERLAY")
     letterboxThumb:SetSize(8, 15); letterboxThumb:SetColorTexture(unpack(CINEMATIC_ACCENT)); cinematicControls.letterboxSlider:SetThumbTexture(letterboxThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(cinematicControls.letterboxSlider) end
+    SkinSlider(cinematicControls.letterboxSlider, true)
     cinematicControls.letterboxSlider:SetScript("OnValueChanged", function(_, value)
         value = math.floor(value * 100 + 0.5) / 100
         cinematicControls.letterboxLabel:SetText("Bars " .. math.floor(value * 100 + 0.5) .. "%")
@@ -3809,7 +3848,7 @@ function ns:CreateOpacityPicker()
     picker.slider:SetMinMaxValues(0, 1); picker.slider:SetValueStep(0.01); picker.slider:SetObeyStepOnDrag(true)
     Backdrop(picker.slider, C.cardAlt, C.border)
     local thumb = picker.slider:CreateTexture(nil, "OVERLAY"); thumb:SetSize(12, 20); SetTealTexture(thumb); picker.slider:SetThumbTexture(thumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.slider) end
+    SkinSlider(picker.slider)
     picker.presets = {}
     for index, value in ipairs({ 0, 0.12, 0.30, 0.50, 0.70, 1.00 }) do
         local presetValue = value
@@ -3912,7 +3951,7 @@ function ns:CreateLayoutSizePicker()
     picker.slider:SetValueStep(0.05); picker.slider:SetObeyStepOnDrag(true)
     Backdrop(picker.slider, C.cardAlt, C.border)
     local thumb = picker.slider:CreateTexture(nil, "OVERLAY"); thumb:SetSize(12, 20); SetTealTexture(thumb); picker.slider:SetThumbTexture(thumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.slider) end
+    SkinSlider(picker.slider)
     function picker:Choose(value)
         if not self.apply then return end
         if value then
@@ -4219,7 +4258,7 @@ function ns:CreateDurationPicker()
     picker.slider:SetMinMaxValues(0.5, 30); picker.slider:SetValueStep(0.25); picker.slider:SetObeyStepOnDrag(true)
     Backdrop(picker.slider, C.cardAlt, C.border)
     local thumb = picker.slider:CreateTexture(nil, "OVERLAY"); thumb:SetSize(12, 20); SetTealTexture(thumb); picker.slider:SetThumbTexture(thumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.slider) end
+    SkinSlider(picker.slider)
     picker.presets = {}
     for index, value in ipairs({ 1, 2, 3, 4, 6, 10 }) do
         local presetValue = value
@@ -4279,7 +4318,7 @@ function ns:CreateTimingPicker()
     picker.fade:SetOrientation("HORIZONTAL")
     picker.fade:SetMinMaxValues(0.05, 2); picker.fade:SetValueStep(0.05); picker.fade:SetObeyStepOnDrag(true); Backdrop(picker.fade, C.cardAlt, C.border)
     local fadeThumb = picker.fade:CreateTexture(nil, "OVERLAY"); fadeThumb:SetSize(12, 20); SetTealTexture(fadeThumb); picker.fade:SetThumbTexture(fadeThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.fade) end
+    SkinSlider(picker.fade)
     picker.fadeOutLabel = Text(picker, "GameFontHighlightSmall", "Fade-out time", C.teal); picker.fadeOutLabel:SetPoint("TOPLEFT", 16, -116)
     picker.fadeOutValue = Text(picker, "GameFontHighlightSmall", "", C.teal); picker.fadeOutValue:SetPoint("TOPRIGHT", -18, -116)
     picker.fadeOut = CreateFrame("Slider", nil, picker, "BackdropTemplate")
@@ -4287,7 +4326,7 @@ function ns:CreateTimingPicker()
     picker.fadeOut:SetOrientation("HORIZONTAL")
     picker.fadeOut:SetMinMaxValues(0.05, 2); picker.fadeOut:SetValueStep(0.05); picker.fadeOut:SetObeyStepOnDrag(true); Backdrop(picker.fadeOut, C.cardAlt, C.border)
     local fadeOutThumb = picker.fadeOut:CreateTexture(nil, "OVERLAY"); fadeOutThumb:SetSize(12, 20); SetTealTexture(fadeOutThumb); picker.fadeOut:SetThumbTexture(fadeOutThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.fadeOut) end
+    SkinSlider(picker.fadeOut)
     picker.delayLabel = Text(picker, "GameFontHighlightSmall", "Wait before fade-out", C.teal); picker.delayLabel:SetPoint("TOPLEFT", 16, -174)
     picker.delayValue = Text(picker, "GameFontHighlightSmall", "", C.teal); picker.delayValue:SetPoint("TOPRIGHT", -18, -174)
     picker.delay = CreateFrame("Slider", nil, picker, "BackdropTemplate")
@@ -4295,7 +4334,7 @@ function ns:CreateTimingPicker()
     picker.delay:SetOrientation("HORIZONTAL")
     picker.delay:SetMinMaxValues(0, 15); picker.delay:SetValueStep(0.05); picker.delay:SetObeyStepOnDrag(true); Backdrop(picker.delay, C.cardAlt, C.border)
     local delayThumb = picker.delay:CreateTexture(nil, "OVERLAY"); delayThumb:SetSize(12, 20); SetTealTexture(delayThumb); picker.delay:SetThumbTexture(delayThumb)
-    if ns.LegacySkin then ns.LegacySkin:Slider(picker.delay) end
+    SkinSlider(picker.delay)
     picker.done = Button(picker, "Done", 66, function() picker:Hide() end, true); picker.done:SetPoint("BOTTOMRIGHT", -12, 12)
     function picker:UpdateVisuals()
         self.fadeValue:SetText(self.hostTiming and "automatic" or string.format("%.2fs", self.fade:GetValue()))
@@ -4421,7 +4460,7 @@ function ns:RenderTargetRail()
             if targetID == tutorialID then panel.tutorialTargetRow = row end
             row._targetID, row._managed = targetID, isManaged
             SetFallbackBackdrop(row, chosen and C.accent or C.cardAlt, C.border)
-            local rowTextColor = chosen and { 1, 1, 1, 1 }
+            local rowTextColor = chosen and (activeAppearanceID == "clean" and C.selectedText or { 1, 1, 1, 1 })
                 or isManaged and (available and C.accent or C.amber)
                 or C.muted
             local rowDotColor = isManaged and (available and C.accent or C.amber) or C.muted
@@ -4850,6 +4889,7 @@ function ns:RenderSelectedTarget(id)
         rest = CreateFrame("Frame", nil, panel.reactionContent, "BackdropTemplate")
         rest:SetSize(10, 39); Backdrop(rest, { 0.045, 0.05, 0.07, 1 })
         if ns.LegacySkin then ns.LegacySkin:Row(rest, false) end
+        if ns.CleanSkin then ns.CleanSkin:Row(rest, false) end
         rest.line = CreateFrame("Frame", nil, rest)
         rest.line:SetPoint("TOPLEFT"); rest.line:SetPoint("TOPRIGHT"); rest.line:SetHeight(39); rest.line:EnableMouse(false)
         rest.label = Text(rest, "GameFontHighlight", "Otherwise", C.muted); rest.label:SetPoint("LEFT", rest.line, "LEFT", 29, 0)

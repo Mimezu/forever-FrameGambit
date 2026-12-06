@@ -133,3 +133,15 @@ With Party Frames set to Frame highlighted: Yes at 100% and Otherwise at 0%,
 enter gamepad party targeting and move between members: the whole party should
 remain revealed. Exit targeting: normal rules/fades should resume. Repeat in
 combat and confirm raid navigation does not reveal an unrelated party container.
+
+## Clean Forever appearance
+
+Run `lua5.1 Interface/AddOns/FrameGambit/tests/CleanSkin.lua Interface/AddOns/FrameGambit`
+from the game folder. New textures need a full game restart, not /reload.
+
+In game: Appearance > Clean Forever (last row; the list shows every row).
+Check the window, title bar, toolbar, Frames list (picked frame is bronze with
+a gold rim), rules (the live one glows gold), switches, side cards, sliders in
+the pickers, the scroll bar and the close X (one cross only, a plate on
+hover). Switch to Blizzard Legacy and Ellesmere and back: no Clean pieces or
+second X remain. At an odd UI scale, look for 1 px seams on rims.
