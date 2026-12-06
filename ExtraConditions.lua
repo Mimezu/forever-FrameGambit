@@ -64,6 +64,18 @@ local CITY_MAPS = {
     [1457] = true, [1458] = true,
 }
 
+-- Out of combat the city and meal answers change only with the zone or the
+-- player's auras, so a fully readable answer is kept until one of those
+-- events (or a combat change) arrives. In combat, and whenever an event could
+-- not be registered or a read was unreadable, they are read every tick as before.
+local cache = { cityReady = false, auraReady = false }
+
+local function OutOfCombat()
+    if type(InCombatLockdown) ~= "function" then return false end
+    local ok, combat = pcall(InCombatLockdown)
+    return ok and not Secret(combat) and combat == false
+end
+
 local function InMajorCity()
     -- Dungeon maps can have the outdoor city as a parent.
     if Read(IsInInstance) ~= false then return nil end
@@ -79,6 +91,13 @@ local function InMajorCity()
         mapID = parent
     end
     return nil
+end
+
+-- nil (unknown) is never kept: it is read again next tick.
+local function CachedMajorCity()
+    if not (cache.cityReady and OutOfCombat()) then return InMajorCity() end
+    if cache.city == nil then cache.city = InMajorCity() end
+    return cache.city
 end
 
 local ELITE_UNITS = { "target", "focus" }
@@ -120,18 +139,21 @@ local function CampfireAuras()
     return type(learned) == "table" and learned or nil
 end
 
+local NO_AURAS = {}
+
+local function HasAura(getAura, spellID)
+    local ok, aura = pcall(getAura, spellID)
+    return ok and not Secret(aura) and type(aura) == "table"
+end
+
 local function SittingAtCampfire()
     local getAura = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if type(getAura) ~= "function" then return nil end
-    local function Has(spellID)
-        local ok, aura = pcall(getAura, spellID)
-        return ok and not Secret(aura) and type(aura) == "table"
-    end
     for spellID in pairs(CAMPFIRE_TIMER_AURAS) do
-        if Has(spellID) then return true end
+        if HasAura(getAura, spellID) then return true end
     end
-    for spellID in pairs(CampfireAuras() or {}) do
-        if Has(spellID) then return true end
+    for spellID in pairs(CampfireAuras() or NO_AURAS) do
+        if HasAura(getAura, spellID) then return true end
     end
     return false
 end
@@ -156,17 +178,32 @@ local function MealNames()
     return names
 end
 
+-- Second result: true when every aura read was readable, so the answer may be kept.
 local function EatingOrDrinking()
     local byIndex = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    if type(byIndex) ~= "function" then return nil end
-    local names = MealNames()
+    if type(byIndex) ~= "function" then return nil, false end
+    local names, readable = MealNames(), true
     for index = 1, 40 do
-        local aura = Read(byIndex, "player", index, "HELPFUL")
+        local ok, aura = pcall(byIndex, "player", index, "HELPFUL")
+        if not ok or Secret(aura) then return false, false end
         if type(aura) ~= "table" then break end
         local name = aura.name
-        if not Secret(name) and type(name) == "string" and names[name] then return true end
+        if Secret(name) then
+            -- Unreadable name: not a meal, as before, but not kept either.
+            readable = false
+        elseif type(name) == "string" and names[name] then return true, readable end
     end
-    return false
+    return false, readable
+end
+
+local function CachedEatingOrDrinking()
+    if not (cache.auraReady and OutOfCombat()) then return (EatingOrDrinking()) end
+    if cache.meal == nil then
+        local value, readable = EatingOrDrinking()
+        if not readable then return value end
+        cache.meal = value
+    end
+    return cache.meal
 end
 
 -- Main hand (slot 16) holds an item of class Weapon (2), subclass Fishing Pole (20).
@@ -264,10 +301,10 @@ function ns:BuildExtraConditionContext(needed, context)
             end
         end
     end
-    if needed.major_city then context.major_city = InMajorCity() end
+    if needed.major_city then context.major_city = CachedMajorCity() end
     if needed.elite_combat then context.elite_combat = InEliteCombat() end
     if needed.campfire_sitting then context.campfire_sitting = SittingAtCampfire() end
-    if needed.eating_drinking then context.eating_drinking = EatingOrDrinking() end
+    if needed.eating_drinking then context.eating_drinking = CachedEatingOrDrinking() end
     if needed.fishing_pole then context.fishing_pole = FishingPoleEquipped() end
 end
 
@@ -364,7 +401,34 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("CHAT_MSG_LOOT")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+
+-- Events that clear the kept city and meal answers.
+local CITY_EVENTS = { ZONE_CHANGED_NEW_AREA = true, ZONE_CHANGED = true, ZONE_CHANGED_INDOORS = true }
+local COMMON_EVENTS = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
+local function RegisterAll(list)
+    local all = true
+    for event in pairs(list) do
+        local ok = pcall(events.RegisterEvent, events, event)
+        all = all and ok
+    end
+    return all
+end
+local commonReady = RegisterAll(COMMON_EVENTS)
+cache.cityReady = commonReady and RegisterAll(CITY_EVENTS)
+cache.auraReady = commonReady and type(events.RegisterUnitEvent) == "function"
+    and pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player") or false
+
 events:SetScript("OnEvent", function(_, event, ...)
+    if COMMON_EVENTS[event] then
+        cache.city, cache.meal = nil, nil
+        return
+    elseif CITY_EVENTS[event] then
+        cache.city = nil
+        return
+    elseif event == "UNIT_AURA" then
+        cache.meal = nil
+        return
+    end
     if event == "PLAYER_EQUIPMENT_CHANGED" then
         local slot = ...
         if slot == MAIN_HAND and ns.Wake then ns:Wake() end

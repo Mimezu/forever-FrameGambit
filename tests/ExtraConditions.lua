@@ -218,6 +218,58 @@ assert(wakes == wakesBefore + 1, "Main-hand swap wakes")
 driver.scripts.OnEvent(driver, "PLAYER_EQUIPMENT_CHANGED", 1, true)
 assert(wakes == wakesBefore + 1, "Other slots do not wake")
 
+-- Out of combat the city and meal answers are kept until a zone, aura,
+-- loading or combat event; in combat they are read every tick.
+local function fire(event, ...) driver.scripts.OnEvent(driver, event, ...) end
+for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA" }) do
+    assert(driver.events[event], event .. " registered")
+end
+local combat = false
+InCombatLockdown = function() return combat end
+local cityNeed = { major_city = true }
+local function city() local c = {}; ns:BuildExtraConditionContext(cityNeed, c); return c.major_city end
+local mapReads, getBest = 0, C_Map.GetBestMapForUnit
+C_Map.GetBestMapForUnit = function(...) mapReads = mapReads + 1; return getBest(...) end
+instance = false; mapID = 84; fire("ZONE_CHANGED_NEW_AREA")
+assert(city() == true and city() == true and mapReads == 1, "City kept between ticks")
+mapID = 12
+assert(city() == true, "Kept until the zone event")
+for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_ENTERING_WORLD" }) do
+    mapID = (mapID == 84) and 12 or 84
+    fire(event)
+    assert(city() == (mapID == 84), event .. " clears the city")
+end
+mapID = nil; fire("ZONE_CHANGED")
+assert(city() == nil); mapID = 84
+assert(city() == true, "Unknown is never kept")
+combat = true; fire("PLAYER_REGEN_DISABLED")
+mapReads = 0; city(); city(); assert(mapReads == 2, "Combat reads every tick")
+mapID = 12; assert(city() == false); mapID = 84; assert(city() == true)
+combat = false; fire("PLAYER_REGEN_ENABLED")
+mapReads = 0; city(); city(); assert(mapReads == 1, "Kept again after combat")
+C_Map.GetBestMapForUnit = getBest
+
+local auraReads, byIndex = 0, C_UnitAuras.GetAuraDataByIndex
+C_UnitAuras.GetAuraDataByIndex = function(...) auraReads = auraReads + 1; return byIndex(...) end
+playerAuras = { { spellId = 1, name = "Power Word: Fortitude" } }
+fire("UNIT_AURA", "player")
+assert(eating() == false and eating() == false and auraReads == 2, "Meal kept between ticks")
+playerAuras[2] = { spellId = 1131, name = "Food" }
+assert(eating() == false, "Kept until the aura event")
+fire("UNIT_AURA", "player"); assert(eating() == true, "Aura event clears the meal")
+playerAuras[2] = nil; fire("PLAYER_ENTERING_WORLD"); assert(eating() == false, "Loading clears the meal")
+playerAuras[2] = { spellId = 9, name = secret }; fire("UNIT_AURA", "player")
+auraReads = 0; eating(); eating(); assert(auraReads == 6, "Unreadable names are read again")
+playerAuras[2] = { spellId = 1131, name = "Drink" }; assert(eating() == true)
+playerAuras[2] = nil; fire("UNIT_AURA", "player")
+combat = true; fire("PLAYER_REGEN_DISABLED")
+auraReads = 0; eating(); eating(); assert(auraReads == 4, "Combat reads every tick")
+playerAuras[2] = { spellId = 1131, name = "Food" }; assert(eating() == true)
+combat = false; fire("PLAYER_REGEN_ENABLED"); playerAuras[2] = nil
+C_UnitAuras.GetAuraDataByIndex = byIndex
+InCombatLockdown = nil
+
 -- The module uses the same shared evaluator and profile wire format as Core.
 ns.IsCinematicActive = function() return false end
 ns.ResolveTarget = function() return {} end
@@ -235,4 +287,21 @@ local parsed = assert(ns:ParseProfileImport(assert(ns:ExportProfile("Default")))
 for index, reaction in ipairs(reactions) do
     assert(parsed.targets.chat.reactions[index].condition == reaction.condition)
 end
+
+-- Fishing: a channel named like the localized Fishing spell counts; the name
+-- is read until readable, then kept.
+local chatReactions = ns:GetTargetSettings("chat").reactions
+chatReactions[#chatReactions + 1] = { id = 99, condition = "fishing", opacity = 1 }
+local channel, spellName, nameReads = nil, nil, 0
+UnitChannelInfo = function() if channel then return channel, nil, nil, nil, nil, nil, nil, 123 end end
+C_Spell = { GetSpellName = function(id) nameReads = nameReads + 1; assert(id == 7620); return spellName end }
+local function fishing() ns:BuildStateContext(); return ns.runtime.context.fishing end
+channel = "Angeln"
+assert(fishing() == false, "No readable spell name")
+spellName = secret; assert(fishing() == false, "Secret spell name")
+spellName = "Angeln"; assert(fishing() == true, "Localized name matches")
+channel = "Fireball"; assert(fishing() == false)
+local reads = nameReads
+channel = "Angeln"; assert(fishing() == true); assert(nameReads == reads, "Name kept once readable")
+UnitChannelInfo = nil
 print("PASS: party combat/loot identity, localized roll winners, city maps, engaged elites, secret values, moment expiry, campfire timer learning")

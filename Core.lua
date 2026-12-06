@@ -3317,6 +3317,19 @@ end
 
 local FISHING_SPELL_IDS = { [7620] = true, [7731] = true, [7732] = true, [18248] = true, [131474] = true }
 
+-- The localized Fishing name never changes in a session: read it until the
+-- client gives a readable name, then keep it (in memory only, never saved).
+local fishingSpellName
+local function FishingSpellName()
+    if fishingSpellName then return fishingSpellName end
+    local getter = C_Spell and C_Spell.GetSpellName or GetSpellInfo
+    local ok, name = pcall(getter, 7620)
+    if ok and not IsSecret(name) and type(name) == "string" then
+        if name ~= "" then fishingSpellName = name end
+        return name
+    end
+end
+
 
 -- A protected sample only names its unit and resource and is never changed,
 -- so one is kept per unit and resource instead of a new table every tick.
@@ -3500,10 +3513,9 @@ function ns:BuildStateContext()
         local ok, name, _, _, _, _, _, spellID = pcall(UnitChannelInfo, "player")
         if ok and not IsSecret(spellID) and not IsSecret(name) then
             -- Classic ranks share the localized Fishing name; never persist it.
-            local getter = C_Spell and C_Spell.GetSpellName or GetSpellInfo
-            local nameOK, fishingName = pcall(getter, 7620)
-            context.fishing = FISHING_SPELL_IDS[spellID] == true or (nameOK and not IsSecret(fishingName)
-                and type(fishingName) == "string" and type(name) == "string" and name == fishingName)
+            local fishingName = FishingSpellName()
+            context.fishing = FISHING_SPELL_IDS[spellID] == true or (fishingName ~= nil
+                and type(name) == "string" and name == fishingName)
         end
     end
     if needed.class_pet then context.class_pet = SafeBoolean(UnitExists, "pet") end
