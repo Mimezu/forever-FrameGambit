@@ -98,6 +98,28 @@ for _ = 1, 30 do
     assert(ChatFrame27.alpha == 1, "rounded client alpha must never become the native baseline")
 end
 target.release(proxy)
+-- Addon loads come in bursts: one chat walk after the burst, and an evaluator
+-- tick in between still refreshes the stack (it is marked dirty at once).
+local queued = {}
+C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+local events = drivers[1]
+target.acquire(proxy); proxy:SetAlpha(0)
+local loaded = Frame(ChatFrame27, 0.6, true)
+for _ = 1, 21 do events:OnEvent("ADDON_LOADED") end
+assert(#queued == 1, "one chat walk per burst of addon loads")
+assert(loaded.alpha == 0.6, "no walk during the burst")
+queued[1](); queued = {}
+assert(loaded.alpha == 0, "the walk after the burst claims new chat parts")
+local loadedLater = Frame(ChatFrame27, 0.5, true)
+events:OnEvent("ADDON_LOADED")
+target.resolve()
+assert(loadedLater.alpha == 0, "a tick before the walk still refreshes")
+queued[1](); queued = {}
+events:OnEvent("PLAYER_LOGIN"); assert(#queued == 0, "other events walk at once")
+proxy:SetAlpha(1)
+assert(loaded.alpha == 0.6 and loadedLater.alpha == 0.5)
+target.release(proxy)
+C_Timer = nil
 -- Loading Ellesmere later replaces the target callbacks. Core releases the
 -- old proxy through the NEW target, which must still restore our members.
 target.acquire(proxy)

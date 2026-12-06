@@ -231,11 +231,12 @@ local function Lifecycle()
     if active or next(owned) then Refresh() end
     if active and ns.Wake then ns:Wake() end
 end
+local LIFECYCLE_FUNCTIONS = { "FCF_OpenTemporaryWindow", "FCF_OpenNewWindow", "FCF_DockFrame",
+    "FCF_UnDockFrame", "FCF_Close", "FCF_MinimizeFrame", "FCF_MaximizeFrame",
+    "FCF_SetFullScreenFrame", "FCF_ClearFullScreenFrame" }
 local function InstallHooks()
     if type(hooksecurefunc) ~= "function" then return end
-    for _, name in ipairs({ "FCF_OpenTemporaryWindow", "FCF_OpenNewWindow", "FCF_DockFrame",
-        "FCF_UnDockFrame", "FCF_Close", "FCF_MinimizeFrame", "FCF_MaximizeFrame",
-        "FCF_SetFullScreenFrame", "FCF_ClearFullScreenFrame" }) do
+    for _, name in ipairs(LIFECYCLE_FUNCTIONS) do
         if not lifecycleHooks[name] and type(_G[name]) == "function" then
             lifecycleHooks[name] = pcall(hooksecurefunc, name, Lifecycle)
         end
@@ -245,7 +246,25 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_REGEN_ENABLED", "UPDATE_CHAT_WINDOWS" }) do
     events:RegisterEvent(event)
 end
-events:SetScript("OnEvent", function() InstallHooks(); Lifecycle() end)
+-- Addons load in bursts (EllesmereUI alone is 21 modules): the chat walk runs
+-- once after the burst. The stack is marked dirty at once, so an evaluator
+-- tick in between still refreshes it (Core's RefreshChatStack).
+local loadQueued = false
+local function AfterAddonLoads()
+    loadQueued = false
+    InstallHooks(); Lifecycle()
+end
+events:SetScript("OnEvent", function(_, event)
+    if event == "ADDON_LOADED" and C_Timer and type(C_Timer.After) == "function" then
+        dirty = true
+        if not loadQueued then
+            loadQueued = true
+            C_Timer.After(0, AfterAddonLoads)
+        end
+        return
+    end
+    InstallHooks(); Lifecycle()
+end)
 -- Lifecycle signals discover new windows and recycled chrome at once. Core
 -- also calls this bounded shared audit while its evaluator is awake; the full
 -- tree walk costs a few ms, so the audit for anonymous escapees runs every 2 s
