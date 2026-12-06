@@ -1,5 +1,10 @@
 # Frame Gambit changelog
 
+## 1.3.23 - 2026-12-06
+
+- Lighter: city and meal rules read once per zone or aura change, fewer per-tick allocations, chat walked once per addon-load burst. Same fades, same timings
+- Screenshot without interface: names, nameplates and minimap come back after combat if combat started during the shot
+
 ## 1.3.22 - 2026-12-03
 
 - Screenshot without interface hides the Floating Map card too
