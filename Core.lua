@@ -2226,7 +2226,8 @@ end
 local function NormalizeProfileName(name)
     if type(name) ~= "string" then return nil end
     name = name:match("^%s*(.-)%s*$")
-    if name == "" or #name > 24 or not name:match("^[%w][%w %-%_']*$") then return nil end
+    -- (bytes 128-255: accented letters, so a character's name can be one)
+    if name == "" or #name > 24 or not name:match("^[%w\128-\255][%w\128-\255 %-%_']*$") then return nil end
     return name
 end
 
@@ -2237,10 +2238,188 @@ local function FindProfileName(db, name)
     end
 end
 
-function ns:SelectProfile(name, preserveCinematicReturn)
+---------------------------------------------------------------------------
+-- Per-character choice. db.profile is the account pointer every character
+-- follows. A character may choose its own: db.characterProfiles[GUID]. While
+-- that character plays, db.profile, db.inputModeProfiles and the Cinematic
+-- return hold its own values (so all code reading them, here and in other
+-- addons, sees the profile in use); logout puts the account's back.
+-- (tests/CharacterProfiles.lua)
+---------------------------------------------------------------------------
+local INPUT_MODES = { "gamepad", "keyboard" }
+
+local function CharacterGUID()
+    if type(UnitGUID) ~= "function" then return nil end
+    local ok, guid = pcall(UnitGUID, "player")
+    if not ok or IsSecret(guid) or type(guid) ~= "string" or guid == "" then return nil end
+    return guid
+end
+
+-- First name, and the last name Forever gives in the realm's place
+local function CharacterNames()
+    if type(UnitFullName) == "function" then
+        local ok, name, last = pcall(UnitFullName, "player")
+        if ok and not IsSecret(name) and type(name) == "string" and name ~= "" then
+            if IsSecret(last) or type(last) ~= "string" or last == "" then last = nil end
+            return name, last
+        end
+    end
+    local name = SafeValue(UnitName, "player")
+    if type(name) == "string" and name ~= "" then return name end
+end
+
+-- The profile a character uses: its own choice while that profile exists,
+-- else the account pointer. Second value: true when it is its own.
+function ns.ResolveProfileName(db, guid)
+    local choices = type(db) == "table" and db.characterProfiles
+    local own = guid and type(choices) == "table" and choices[guid]
+    if type(own) == "string" and type(db.profiles) == "table" and db.profiles[own] then return own, true end
+    return type(db) == "table" and db.profile or "Default", false
+end
+
+local function CharacterEntry(db, guid)
+    db.characters = type(db.characters) == "table" and db.characters or {}
+    local entry = db.characters[guid]
+    if type(entry) ~= "table" then entry = {}; db.characters[guid] = entry end
+    return entry
+end
+
+-- Swap this character's own values in; the account's wait in the session
+local function BeginOwn(db, guid, accountProfile, accountReturn, ownReturn)
+    db.characterProfiles = type(db.characterProfiles) == "table" and db.characterProfiles or {}
+    local entry = CharacterEntry(db, guid)
+    entry.name = CharacterNames() or entry.name
+    runtime.characterSession = { guid = guid, profile = accountProfile,
+        inputModeProfiles = db.inputModeProfiles, returnProfile = accountReturn }
+    if type(entry.inputModeProfiles) ~= "table" then entry.inputModeProfiles = { enabled = false } end
+    db.inputModeProfiles = entry.inputModeProfiles
+    if type(db.cinematic) == "table" then db.cinematic.returnProfile = ownReturn end
+    db.characterProfiles[guid] = db.profile
+    runtime.inputProfileMode = nil
+end
+
+-- Put the account's values back. keepChoice: logout (the character keeps
+-- its choice); else "All characters" (db.profile, the profile just picked,
+-- becomes the account pointer).
+local function EndOwn(db, keepChoice)
+    local session = runtime.characterSession
+    if not session then return end
+    db.characterProfiles = type(db.characterProfiles) == "table" and db.characterProfiles or {}
+    local entry = CharacterEntry(db, session.guid)
+    local cinematic = type(db.cinematic) == "table" and db.cinematic or nil
+    entry.inputModeProfiles = db.inputModeProfiles
+    if keepChoice then
+        db.characterProfiles[session.guid] = db.profile
+        entry.returnProfile = cinematic and cinematic.returnProfile or nil
+        db.profile = session.profile
+        if cinematic then cinematic.returnProfile = session.returnProfile end
+    else
+        db.characterProfiles[session.guid] = nil
+        entry.returnProfile = nil
+    end
+    db.inputModeProfiles = session.inputModeProfiles
+    runtime.characterSession = nil
+    runtime.inputProfileMode = nil
+end
+
+-- Login: a character with its own choice starts on it. A choice whose
+-- profile is gone is dropped: the character follows the account again.
+function ns:BeginCharacterProfile()
+    local db = FrameGambitDB
+    if type(db) ~= "table" or runtime.characterSession then return false end
+    local guid = CharacterGUID()
+    if not guid or type(db.characterProfiles) ~= "table" or db.characterProfiles[guid] == nil then return false end
+    local name, own = ns.ResolveProfileName(db, guid)
+    if not own then db.characterProfiles[guid] = nil; return false end
+    local accountProfile = db.profile
+    local accountReturn = type(db.cinematic) == "table" and db.cinematic.returnProfile or nil
+    db.profile = name
+    BeginOwn(db, guid, accountProfile, accountReturn, CharacterEntry(db, guid).returnProfile)
+    return true
+end
+
+-- Logout (and /reload): the saved db.profile is the account pointer again
+function ns:EndCharacterProfile()
+    if type(FrameGambitDB) == "table" then EndOwn(FrameGambitDB, true) end
+end
+
+function ns:HasOwnProfile() return runtime.characterSession ~= nil end
+
+function ns:GetAccountProfileName()
+    local session = runtime.characterSession
+    if session then return session.profile end
+    return FrameGambitDB and FrameGambitDB.profile or "Default"
+end
+
+-- First names of the characters that chose this profile for themselves
+function ns:GetProfileUsers(name)
+    local db, users = FrameGambitDB, {}
+    if type(db) ~= "table" or type(db.characterProfiles) ~= "table" then return users end
+    for guid, chosen in pairs(db.characterProfiles) do
+        if chosen == name then
+            local entry = type(db.characters) == "table" and db.characters[guid]
+            users[#users + 1] = type(entry) == "table" and type(entry.name) == "string" and entry.name or "?"
+        end
+    end
+    table.sort(users)
+    return users
+end
+
+-- A deleted profile: characters that chose it follow the account again
+local function ForgetDeletedProfile(db, name)
+    local session = runtime.characterSession
+    if session then
+        if session.profile == name then session.profile = "Default" end
+        if session.returnProfile == name then session.returnProfile = "Default" end
+        if type(session.inputModeProfiles) == "table" then
+            for _, mode in ipairs(INPUT_MODES) do
+                if session.inputModeProfiles[mode] == name then session.inputModeProfiles[mode] = nil end
+            end
+        end
+    end
+    if type(db.characterProfiles) == "table" then
+        for guid, chosen in pairs(db.characterProfiles) do
+            if chosen == name and not (session and session.guid == guid) then db.characterProfiles[guid] = nil end
+        end
+    end
+    if type(db.characters) == "table" then
+        for guid, entry in pairs(db.characters) do
+            if type(entry) == "table" and not (session and session.guid == guid) then
+                if entry.returnProfile == name then entry.returnProfile = "Default" end
+                if type(entry.inputModeProfiles) == "table" then
+                    for _, mode in ipairs(INPUT_MODES) do
+                        if entry.inputModeProfiles[mode] == name then entry.inputModeProfiles[mode] = nil end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- scope: nil keeps today's rule (a character with its own choice changes
+-- it; any other changes the account pointer), "character" makes the pick
+-- this character's own, "all" makes it the account pointer and this
+-- character follows it again.
+function ns:SelectProfile(name, preserveCinematicReturn, scope)
     name = NormalizeProfileName(name)
     local db = FrameGambitDB
     if not name or not db.profiles or not db.profiles[name] then return false, "No such profile" end
+    if scope == "character" or scope == "all" then
+        local own = runtime.characterSession ~= nil
+        local guid = CharacterGUID()
+        if scope == "character" and not own and not guid then return false, "No character" end
+        local before = db.profile
+        local beforeReturn = type(db.cinematic) == "table" and db.cinematic.returnProfile or nil
+        local ok, reason = self:SelectProfile(name, preserveCinematicReturn)
+        if not ok then return ok, reason end
+        if scope == "character" and not own then
+            BeginOwn(db, guid, before, beforeReturn, type(db.cinematic) == "table" and db.cinematic.returnProfile or nil)
+        elseif scope == "all" and own then
+            EndOwn(db, false)
+        end
+        self:RefreshOptions()
+        return true
+    end
     if db.profile == name then return true end
     local leavingCinematic = self:IsCinematicActive() and not self:IsCinematicProfileName(name)
     -- A new profile must not capture a helper's temporary faded alpha as the
@@ -2263,6 +2442,8 @@ function ns:SelectProfile(name, preserveCinematicReturn)
     for id in pairs(runtime.transitions) do runtime.transitions[id] = nil end
     for id in pairs(runtime.immediateApply) do runtime.immediateApply[id] = nil end
     db.profile = name
+    local session = runtime.characterSession
+    if session and type(db.characterProfiles) == "table" then db.characterProfiles[session.guid] = name end
     InvalidateRelationshipCache()
     if self.RefreshCinematicLetterbox then self:RefreshCinematicLetterbox() end
     if self.RefreshCinematicCamera then self:RefreshCinematicCamera() end
@@ -2305,14 +2486,47 @@ function ns:EnsureShowcaseProfile()
     return true
 end
 
-function ns:CreateProfile(name)
+function ns:CreateProfile(name, scope)
     if self:IsCinematicActive() then return false, "Leave Cinematic first" end
     name = NormalizeProfileName(name)
     local db = FrameGambitDB
     if not name then return false, "1-24 letters, digits, spaces, - _ '" end
     if FindProfileName(db, name) then return false, "Name taken" end
     db.profiles[name] = DeepCopy(self:Profile())
-    return self:SelectProfile(name)
+    return self:SelectProfile(name, nil, scope)
+end
+
+-- A copy of the profile in use, named after the character ("Name", else
+-- "Name Last", else "Name 2"...), chosen for this character only
+function ns:MakeOwnProfile()
+    if self:IsCinematicActive() then return false, "Leave Cinematic first" end
+    local db = FrameGambitDB
+    if not CharacterGUID() then return false, "No character" end
+    local first, last = CharacterNames()
+    first = NormalizeProfileName(first)
+    if not first then return false, "No name" end
+    local candidates = { first }
+    local full = last and NormalizeProfileName(first .. " " .. last)
+    if full then candidates[#candidates + 1] = full end
+    -- Already its own: nothing to copy
+    if runtime.characterSession then
+        for _, candidate in ipairs(candidates) do
+            if db.profile == candidate then return true, candidate end
+        end
+    end
+    for index = 2, 99 do
+        local numbered = NormalizeProfileName(first .. " " .. index)
+        if numbered then candidates[#candidates + 1] = numbered end
+    end
+    local name
+    for _, candidate in ipairs(candidates) do
+        if not FindProfileName(db, candidate) then name = candidate; break end
+    end
+    if not name then return false, "Name taken" end
+    db.profiles[name] = DeepCopy(self:Profile())
+    local ok, reason = self:SelectProfile(name, nil, "character")
+    if not ok then db.profiles[name] = nil; return false, reason end
+    return true, name
 end
 
 -- Observe Blizzard's public UI mode without subscribing to or changing its
@@ -2374,7 +2588,14 @@ function ns:DeleteProfile(name)
     if name == "Default" then return false, "Default can't be deleted" end
     if self:IsCinematicProfileName(name) then return false, "Cinematic can't be deleted" end
     local resetCinematicReturn = db.cinematic and db.cinematic.returnProfile == name
-    if db.profile == name then self:SelectProfile("Default") end
+    ForgetDeletedProfile(db, name)
+    if db.profile == name then
+        -- (a character's own choice falls back to the account pointer)
+        local session = runtime.characterSession
+        if not (session and self:SelectProfile(session.profile, nil, "all")) then
+            self:SelectProfile("Default", nil, session and "all" or nil)
+        end
+    end
     db.profiles[name] = nil
     self:GetInputModeProfileSettings()
     if resetCinematicReturn then db.cinematic.returnProfile = "Default" end
@@ -4916,6 +5137,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGOUT" then
         if ns.ReleaseCinematicCamera then ns:ReleaseCinematicCamera() end
         if ns.ReleaseAllFrameLayouts then ns:ReleaseAllFrameLayouts() end
+        ns:EndCharacterProfile()
         return
     end
     if event == "PLAYER_REGEN_DISABLED" and ns.OnLayoutCombatStart then
@@ -4952,6 +5174,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
         FrameGambitDB = type(FrameGambitDB) == "table" and FrameGambitDB or {}
         FrameGambitDB = CopyDefaults(DEFAULTS, FrameGambitDB)
         ns:MigrateDatabase()
+        ns:BeginCharacterProfile()
         if ns.ApplyAppearanceTheme then ns:ApplyAppearanceTheme(ns:GetAppearanceTheme()) end
         ns:MigrateLegacyCinematicBinding()
         ns:EnsureShowcaseProfile()

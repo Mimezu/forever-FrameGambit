@@ -1,5 +1,9 @@
 # Frame Gambit changelog
 
+## 1.3.25 - 2026-12-06
+
+- Profiles per character: For: This character or All characters when picking. Make my own copies the profile in use under the character's name, for that character only. Each profile shows who uses it. A character that never chose keeps following the shared profile
+
 ## 1.3.24 - 2026-12-06
 
 - New appearance: Clean Forever (Appearance, last row), the smooth warm look of BindCards. The Appearance list no longer cuts off its last row

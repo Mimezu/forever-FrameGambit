@@ -2684,6 +2684,18 @@ function ns:CreateProfilePicker()
     picker.inputGamepad:SetPoint("TOPLEFT", 14, -93)
     picker.inputKeyboard = Button(picker, "", 344, function() CycleInputProfile("keyboard") end)
     picker.inputKeyboard:SetPoint("TOPLEFT", 14, -123)
+    -- Who a pick is for. Opens on "All characters" unless this character
+    -- already has its own choice.
+    picker.scope = Button(picker, "", 236, function()
+        picker.scopeChoice = picker.scopeChoice == "character" and "all" or "character"
+        ns:RenderProfilePicker()
+    end)
+    picker.scope:SetPoint("TOPLEFT", 14, -163)
+    picker.makeOwn = Button(picker, "Make my own", 102, function()
+        local ok, reason = ns:MakeOwnProfile()
+        if ok then picker:Hide() else picker.status:SetText(reason); picker.status:SetTextColor(unpack(C.amber)) end
+    end)
+    picker.makeOwn:SetPoint("LEFT", picker.scope, "RIGHT", 6, 0)
     local inputHelp = Text(picker, "GameFontHighlightSmall",
         "", C.muted)
     inputHelp:SetPoint("TOPLEFT", 14, -153); inputHelp:SetPoint("TOPRIGHT", -14, -153)
@@ -2704,7 +2716,7 @@ function ns:CreateProfilePicker()
     picker.name:SetTextInsets(8, 8, 0, 0); Backdrop(picker.name, C.cardAlt, C.border); picker.name:SetTextColor(unpack(C.inputText)); TrackTheme(picker.name, "inputText")
     ApplyEUIObject("edit", picker.name)
     picker.create = Button(picker, "Create copy", 106, function()
-        local ok, reason = ns:CreateProfile(picker.name:GetText())
+        local ok, reason = ns:CreateProfile(picker.name:GetText(), picker.scopeChoice)
         if ok then picker:Hide() else picker.status:SetText(reason); picker.status:SetTextColor(unpack(C.amber)) end
     end, true)
     picker.create:SetPoint("LEFT", picker.name, "RIGHT", 8, 0)
@@ -2900,9 +2912,12 @@ function ns:RenderProfilePicker()
     picker.inputEnabled:GetFontString():SetText("Profile by input: " .. (inputSettings.enabled and "On" or "Off"))
     picker.inputGamepad:GetFontString():SetText("Gamepad: " .. (inputSettings.gamepad or "Keep current"))
     picker.inputKeyboard:GetFontString():SetText("Keyboard/mouse: " .. (inputSettings.keyboard or "Keep current"))
+    picker.scope:GetFontString():SetText(picker.scopeChoice == "character" and "For: This character" or "For: All characters")
     ClearChildren(picker.content)
     picker.content._profileRows = picker.content._profileRows or {}
     local active = FrameGambitDB.profile
+    local accountProfile = self:GetAccountProfileName()
+    local muted = string.format("|cff%02x%02x%02x", math.floor(C.muted[1] * 255 + 0.5), math.floor(C.muted[2] * 255 + 0.5), math.floor(C.muted[3] * 255 + 0.5))
     local y = 0
     for index, name in ipairs(self:GetProfileNames()) do
         local profileName = name
@@ -2916,10 +2931,18 @@ function ns:RenderProfilePicker()
         local systemCinematic = ns:IsCinematicProfileName(profileName)
         row:Show(); row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -y); row._primary = selected
         SetFallbackBackdrop(row, selected and C.accent or C.cardAlt)
-        row:GetFontString():SetText((selected and "Active: " or "") .. profileName .. (systemCinematic and " (built-in)" or ""))
+        -- Who uses it: the account pointer is "All characters"; else the
+        -- characters that chose it for themselves
+        local users = self:GetProfileUsers(profileName)
+        local usedBy
+        if profileName == accountProfile then usedBy = "All characters"
+        elseif #users > 2 then usedBy = "Used by " .. users[1] .. " +" .. (#users - 1)
+        elseif #users > 0 then usedBy = "Used by " .. table.concat(users, ", ") end
+        row:GetFontString():SetText((selected and "Active: " or "") .. ShortText(profileName, usedBy and 16 or 24) .. (systemCinematic and " (built-in)" or "")
+            .. (usedBy and ("  " .. muted .. ShortText(usedBy, 18) .. "|r") or ""))
         row:GetFontString():SetTextColor(unpack(selected and { 1, 1, 1, 1 } or C.accent))
         row:SetScript("OnClick", function()
-            local ok, reason = ns:SelectProfile(profileName)
+            local ok, reason = ns:SelectProfile(profileName, nil, picker.scopeChoice)
             if ok then picker:Hide() else picker.status:SetText(reason); picker.status:SetTextColor(unpack(C.amber)) end
         end)
         row:SetEnabled(not systemCinematic); row:SetAlpha(systemCinematic and 0.58 or 1)
@@ -2943,6 +2966,7 @@ function ns:OpenProfilePicker()
     local picker = self.ProfilePicker
     picker.status:SetText("")
     picker.status:SetTextColor(unpack(C.muted))
+    picker.scopeChoice = self:HasOwnProfile() and "character" or "all"
     picker:ClearAllPoints(); picker:SetPoint("CENTER", self.Options, "CENTER", 0, 0)
     self:HideAppearancePicker(); picker.blocker:Show(); picker:Show(); self:RenderProfilePicker()
 end
