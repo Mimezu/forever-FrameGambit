@@ -79,10 +79,11 @@ function ns:CheckMinimapRedraw()
 end
 
 -- SetAlpha fires many times in a fade; check once on the next frame.
+local function RunCheck() ns:CheckMinimapRedraw() end
 local function Schedule()
     if state.pending then return end
     state.pending = true
-    C_Timer.After(0, function() ns:CheckMinimapRedraw() end)
+    C_Timer.After(0, RunCheck)
 end
 
 local hooked = setmetatable({}, { __mode = "k" })
@@ -91,7 +92,7 @@ local function HookChain()
     while frame and depth < 20 do
         if not hooked[frame] then
             hooked[frame] = true
-            if type(frame.SetAlpha) == "function" then hooksecurefunc(frame, "SetAlpha", Schedule) end
+            if type(frame.SetAlpha) == "function" then pcall(hooksecurefunc, frame, "SetAlpha", Schedule) end
             if type(frame.HookScript) == "function" then
                 pcall(frame.HookScript, frame, "OnShow", function() HookChain(); Schedule() end)
                 pcall(frame.HookScript, frame, "OnHide", Schedule)
