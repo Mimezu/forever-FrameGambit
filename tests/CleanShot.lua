@@ -165,4 +165,35 @@ FloatingMapCard.visible = false
 FrameGambit_CleanScreenshot(); equal(cardAtShot, 0.45, "a closed card untouched"); Saved(); RunTimers()
 Screenshot = plainShot
 
+-- Combat starts between the shot and its restore: the game refuses the name
+-- settings, the world's names and the minimap then. They come back when combat ends.
+local plainSet, plainWorld, plainShow = C_CVar.SetCVar, SetInWorldUIVisibility, Minimap.Show
+local worldSets = 0
+C_CVar.SetCVar = function(n, v) if combat then return false end return plainSet(n, v) end
+SetInWorldUIVisibility = function(v) worldSets = worldSets + 1; if not combat then worldShown = v end end
+Minimap.Show = function() if not combat then mapShown = true end end
+local function Regen() watcher.scripts.OnEvent(watcher, "PLAYER_REGEN_ENABLED") end
+check(watcher.events.PLAYER_REGEN_ENABLED, "combat end watched")
+FrameGambit_CleanScreenshot()
+equal(cvars.UnitNameHostleNPC, "0", "names off for the shot")
+combat = true; Saved(); RunTimers()
+equal(cvars.UnitNameHostleNPC, "0", "combat: names refused"); equal(worldShown, false, "combat: world refused")
+equal(mapShown, false, "combat: minimap refused"); equal(uiAlpha, 0.9, "combat: interface back at once")
+cvars.UnitNameOwn = "1" -- you turned one back on yourself meanwhile
+combat = false; Regen()
+equal(cvars.UnitNameHostleNPC, "1", "combat over: names back"); equal(worldShown, true, "combat over: world back")
+equal(mapShown, true, "combat over: minimap back"); equal(cvars.UnitNameOwn, "1", "your change kept")
+local before = worldSets
+Regen(); equal(worldSets, before, "nothing left after: no second restore")
+-- Out of combat the restore is complete and leaves nothing for later.
+FrameGambit_CleanScreenshot(); Saved(); RunTimers()
+before = worldSets; Regen(); equal(worldSets, before, "out of combat: nothing left for combat end")
+-- A new shot while one is left waits: combat ends during it, it finishes with the shot.
+FrameGambit_CleanScreenshot(); combat = true; Saved(); RunTimers(); combat = false
+FrameGambit_CleanScreenshot(); Regen()
+equal(mapShown, false, "combat end during a new shot: minimap stays hidden for it")
+Saved(); RunTimers()
+equal(mapShown, true, "both shots restored"); equal(cvars.UnitNameHostleNPC, "1", "names back"); equal(worldShown, true, "world back")
+C_CVar.SetCVar, SetInWorldUIVisibility, Minimap.Show = plainSet, plainWorld, plainShow
+
 print("PASS: " .. passed .. " clean screenshot assertions")

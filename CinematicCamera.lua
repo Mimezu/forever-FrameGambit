@@ -281,6 +281,8 @@ local function AcceptExperimentalCamera()
     -- A warning that is already showing is left for the player to close:
     -- hiding a Blizzard popup from addon code runs Forever's gamepad popup
     -- handler under Frame Gambit's taint.
+    -- This changes Blizzard's own event list and is never undone on exit on
+    -- purpose: putting the camera settings back would raise the warning again.
     local event = "EXPERIMENTAL_CVAR_CONFIRMATION_NEEDED"
     if UIParent and type(UIParent.UnregisterEvent) == "function" then
         pcall(UIParent.UnregisterEvent, UIParent, event)

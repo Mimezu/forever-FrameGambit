@@ -133,6 +133,25 @@ local function HideMinimap(p)
     if pcall(map.Hide, map) and not map:IsShown() then p.minimap = map end
 end
 
+-- Combat can start between the shot and its restore. The game may then refuse
+-- the name settings, the world's names and the minimap: whatever did not come
+-- back is put back again when combat ends.
+local leftover -- { names = {}, world = true, minimap = map }
+
+local function InCombat() return InCombatLockdown and InCombatLockdown() and true or false end
+
+local function FinishLeftover()
+    local left = leftover
+    if not left or pending then return end
+    leftover = nil
+    for name, value in pairs(left.names) do
+        -- Something you changed meanwhile wins.
+        if Get(name) == "0" then Set(name, value) end
+    end
+    if left.world and SetInWorldUIVisibility then pcall(SetInWorldUIVisibility, true) end
+    if left.minimap and not left.minimap:IsShown() then pcall(left.minimap.Show, left.minimap) end
+end
+
 local function Restore()
     local p = pending
     if not p then return end
@@ -145,12 +164,26 @@ local function Restore()
     RestoreCamera(p)
     -- The game may reframe once the interface is drawn again: check next frame.
     C_Timer.After(0, function() RestoreCamera(p, true) end)
+    if InCombat() then
+        local left = leftover or { names = {} }
+        for name, value in pairs(p.names or {}) do
+            if Get(name) == "0" then left.names[name] = value end
+        end
+        if p.world then left.world = true end
+        if p.minimap and not p.minimap:IsShown() then left.minimap = p.minimap end
+        if left.world or left.minimap or next(left.names) then leftover = left end
+    else
+        FinishLeftover()
+    end
 end
 
 local watcher = CreateFrame("Frame")
 watcher:RegisterEvent("SCREENSHOT_SUCCEEDED")
 watcher:RegisterEvent("SCREENSHOT_FAILED")
-watcher:SetScript("OnEvent", Restore)
+watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+watcher:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then FinishLeftover() else Restore() end
+end)
 
 function FrameGambit_CleanScreenshot()
     if pending or type(Screenshot) ~= "function" then return end
