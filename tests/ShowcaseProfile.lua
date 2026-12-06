@@ -4,9 +4,11 @@ GetTime = function() return 0 end
 InCombatLockdown = function() return false end
 SlashCmdList = {}
 C_Timer = { After = function() end }
+local driver
 CreateFrame = function()
-    return { RegisterEvent = function() end, RegisterUnitEvent = function() end,
+    driver = { RegisterEvent = function() end, RegisterUnitEvent = function() end,
         SetScript = function(self, name, callback) self[name] = callback end }
+    return driver
 end
 local ns = {}
 assert(loadfile(root .. "/Core.lua"))("FrameGambit", ns)
@@ -31,4 +33,14 @@ assert(ns:EnsureShowcaseProfile() == false and FrameGambitDB.profiles.Showcase =
 -- A player profile already named showcase is left alone.
 FrameGambitDB = { profiles = { showcase = { targets = { mine = {} } } } }
 assert(ns:EnsureShowcaseProfile() == false and FrameGambitDB.profiles.showcase.targets.mine)
+
+-- Login seeds it, then frees the bundled copy (nothing reads it after login).
+for _, name in ipairs({ "MigrateDatabase", "MigrateLegacyCinematicBinding", "EnsureCinematicProfile",
+    "EnsureConnectedHoverRules", "RefreshInputModeProfile", "Wake", "PrimeProfileTargets" }) do ns[name] = function() end end
+ns.IsCinematicActive = function() return false end
+FrameGambitDB = { profile = "Default", profiles = { Default = { targets = {} } } }
+driver.OnEvent(driver, "PLAYER_LOGIN")
+assert(FrameGambitDB.profiles.Showcase and next(FrameGambitDB.profiles.Showcase.targets), "seeded at login")
+assert(FrameGambitDB.customTargets.custom_frame_421152822, "custom frames seeded at login")
+assert(ns.SHOWCASE_PROFILE == nil and ns.SHOWCASE_CUSTOM_TARGETS == nil, "bundled copy freed after login")
 print("ShowcaseProfile: ok")

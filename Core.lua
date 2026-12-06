@@ -4951,6 +4951,8 @@ driver:SetScript("OnEvent", function(_, event, ...)
         if ns.ApplyAppearanceTheme then ns:ApplyAppearanceTheme(ns:GetAppearanceTheme()) end
         ns:MigrateLegacyCinematicBinding()
         ns:EnsureShowcaseProfile()
+        -- Seeding happens only here, once per login: free the bundled copy.
+        ns.SHOWCASE_PROFILE, ns.SHOWCASE_CUSTOM_TARGETS = nil, nil
         if ns.RegisterStoredCustomFrames then ns:RegisterStoredCustomFrames() end
         ns:EnsureCinematicProfile()
         if ns.RefreshCinematicLetterbox then ns:RefreshCinematicLetterbox() end
